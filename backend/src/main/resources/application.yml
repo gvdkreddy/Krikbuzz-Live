@@ -1,0 +1,97 @@
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+  tomcat:
+    max-http-form-post-size: 64KB
+    max-swallow-size: 64KB
+  error:
+    include-stacktrace: never
+    include-message: never
+    include-binding-errors: never
+
+spring:
+  application:
+    name: krikbuzz-live
+  lifecycle:
+    timeout-per-shutdown-phase: 15s
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/krikbuzz}
+    username: ${DB_USERNAME:krikbuzz}
+    password: ${DB_PASSWORD:change_me_local_only}
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX:15}
+      minimum-idle: ${DB_POOL_MIN:2}
+      connection-timeout: 5000
+      idle-timeout: 300000
+      max-lifetime: 1200000
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: false
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration
+      - org.springframework.boot.data.redis.autoconfigure.DataRedisRepositoriesAutoConfiguration
+  servlet:
+    multipart:
+      max-file-size: 64KB
+      max-request-size: 64KB
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+
+logging:
+  pattern:
+    console: "%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %-5level [%thread] %logger{36} - %msg%n"
+  level:
+    root: INFO
+    com.krikbuzz: INFO
+
+app:
+  allowed-origins: ${APP_ALLOWED_ORIGINS:http://localhost:5173}
+  jwt:
+    secret: ${JWT_SECRET:dev-only-insecure-secret-change-in-production-min-32-bytes!}
+    expiry-minutes: ${JWT_EXPIRY_MINUTES:1440}
+  admin:
+    email: ${ADMIN_EMAIL:admin@krikbuzz.local}
+    password: ${ADMIN_PASSWORD:}
+    name: ${ADMIN_NAME:Match Admin}
+  simulator:
+    enabled: ${SIMULATOR_ENABLED:true}
+    interval-ms: ${SIMULATOR_INTERVAL_MS:2500}
+    seed: ${SIMULATOR_SEED:20261221}
+    match-id: demo
+  websocket:
+    send-time-limit-ms: 5000
+    send-buffer-size-limit-bytes: 262144
+    heartbeat-interval-ms: 20000
+  ai:
+    enabled: ${GEMINI_ENABLED:true}
+    api-key: ${GEMINI_API_KEY:}
+    fast-model: ${GEMINI_FAST_MODEL:gemini-3.5-flash-lite}
+    smart-model: ${GEMINI_SMART_MODEL:gemini-3.8-flash}
+    requests-per-minute: ${GEMINI_REQUESTS_PER_MINUTE:15}
+    requests-per-day: ${GEMINI_REQUESTS_PER_DAY:1000}
+    moderation-timeout-ms: ${GEMINI_MODERATION_TIMEOUT_MS:1500}
+    commentary-batch-size: ${GEMINI_COMMENTARY_BATCH_SIZE:20}
+    request-timeout-ms: ${GEMINI_REQUEST_TIMEOUT_MS:12000}
+  cricketdata:
+    api-key: ${CRICKETDATA_API_KEY:}
+    cache-seconds: ${CRICKETDATA_CACHE_SECONDS:180}
+    max-hits-per-day: ${CRICKETDATA_MAX_HITS_PER_DAY:90}

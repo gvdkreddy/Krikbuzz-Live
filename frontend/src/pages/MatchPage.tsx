@@ -1,0 +1,178 @@
+import { Suspense, lazy, useEffect, useState } from 'react';
+import { useParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { Radio, ClipboardList, Trophy, MessageSquare, Sparkles, BarChart3 } from 'lucide-react';
+import { api } from '../lib/api';
+import { useMatchSocket } from '../hooks/useMatchSocket';
+import { useMatchStore } from '../store/matchStore';
+import { ScoreboardHeader } from '../components/ScoreboardHeader';
+import { LiveTab } from '../components/tabs/LiveTab';
+import { ScorecardTab } from '../components/tabs/ScorecardTab';
+import { PredictTab } from '../components/tabs/PredictTab';
+import { ChatTab } from '../components/tabs/ChatTab';
+import { AskTab } from '../components/tabs/AskTab';
+
+const StatsTab = lazy(() =>
+  import('../components/tabs/StatsTab').then((m) => ({ default: m.StatsTab }))
+);
+
+type TabId = 'live' | 'scorecard' | 'predict' | 'chat' | 'ask' | 'stats';
+
+const TABS: { id: TabId; label: string; icon: typeof Radio }[] = [
+  { id: 'live', label: 'Live', icon: Radio },
+  { id: 'scorecard', label: 'Scorecard', icon: ClipboardList },
+  { id: 'predict', label: 'Predict', icon: Trophy },
+  { id: 'chat', label: 'Chat', icon: MessageSquare },
+  { id: 'ask', label: 'Ask', icon: Sparkles },
+  { id: 'stats', label: 'Stats', icon: BarChart3 },
+];
+
+export function MatchPage() {
+  const { matchId = 'demo', tab } = useParams();
+  const initialTab: TabId =
+    tab && TABS.some((t) => t.id === tab) ? (tab as TabId) : 'live';
+  const [activeTab, setActiveTab] = useState<TabId>(initialTab);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
+
+  const announcement = useMatchStore((s) => s.announcement);
+  const lastSeq = useMatchStore((s) => s.lastSeq);
+  const setSummaries = useMatchStore((s) => s.setSummaries);
+  const resetMatchData = useMatchStore((s) => s.resetMatchData);
+
+  useEffect(() => {
+    resetMatchData();
+  }, [matchId, resetMatchData]);
+
+  useMatchSocket(matchId);
+
+  const matchesQuery = useQuery({
+    queryKey: ['matches'],
+    queryFn: () => api.listMatches(),
+    staleTime: 15_000,
+  });
+
+  const scorecardQuery = useQuery({
+    queryKey: ['scorecard', matchId, lastSeq],
+    queryFn: () => api.getScorecard(matchId),
+    staleTime: 2000,
+  });
+
+  const summariesQuery = useQuery({
+    queryKey: ['summaries', matchId, lastSeq > 0 ? Math.floor(lastSeq / 6) : 0],
+    queryFn: () => api.getSummaries(matchId),
+    staleTime: 10_000,
+  });
+
+  useEffect(() => {
+    if (scorecardQuery.data) {
+      setLastUpdatedAt(new Date());
+    }
+  }, [scorecardQuery.data]);
+
+  useEffect(() => {
+    if (summariesQuery.data) {
+      setSummaries(summariesQuery.data);
+    }
+  }, [summariesQuery.data, setSummaries]);
+
+  const match = matchesQuery.data?.matches.find((m) => m.id === matchId);
+
+  return (
+    <div className="min-h-screen flex flex-col pb-20 sm:pb-8">
+      {/* Accessible screen-reader announcements ONLY for wickets, boundaries, and over totals */}
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {announcement}
+      </div>
+
+      <ScoreboardHeader
+        match={match}
+        scorecard={scorecardQuery.data}
+        lastUpdatedAt={lastUpdatedAt}
+      />
+
+      {/* Desktop horizontal tabs */}
+      <nav
+        aria-label="Match sections"
+        className="hidden sm:block border-b border-[var(--border-subtle)] bg-[var(--bg-stadium)]/80"
+      >
+        <div className="max-w-5xl mx-auto px-4 flex gap-1" role="tablist">
+          {TABS.map((t) => {
+            const Icon = t.icon;
+            const selected = activeTab === t.id;
+            return (
+              <button
+                key={t.id}
+                role="tab"
+                type="button"
+                aria-selected={selected}
+                onClick={() => setActiveTab(t.id)}
+                className={`min-h-[46px] px-4 inline-flex items-center gap-2 text-sm font-semibold border-b-2 transition ${
+                  selected
+                    ? 'border-emerald-400 text-emerald-400'
+                    : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <Icon className="h-4 w-4" aria-hidden="true" />
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      <main className="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-4 pt-4">
+        <div role="tabpanel" aria-label={activeTab}>
+          {activeTab === 'live' && (
+            <LiveTab matchId={matchId} loading={scorecardQuery.isLoading} />
+          )}
+          {activeTab === 'scorecard' && (
+            <ScorecardTab
+              scorecard={scorecardQuery.data}
+              isLoading={scorecardQuery.isLoading}
+              isError={scorecardQuery.isError}
+              onRetry={() => void scorecardQuery.refetch()}
+            />
+          )}
+          {activeTab === 'predict' && <PredictTab matchId={matchId} />}
+          {activeTab === 'chat' && <ChatTab matchId={matchId} />}
+          {activeTab === 'ask' && <AskTab matchId={matchId} />}
+          {activeTab === 'stats' && (
+            <Suspense
+              fallback={<div className="surface-card rounded-2xl h-64 animate-pulse" />}
+            >
+              <StatsTab scorecard={scorecardQuery.data} />
+            </Suspense>
+          )}
+        </div>
+      </main>
+
+      {/* Mobile-first sticky bottom tab bar (44px+ touch targets) */}
+      <nav
+        aria-label="Match sections"
+        className="sm:hidden fixed bottom-0 inset-x-0 z-30 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
+      >
+        <div className="grid grid-cols-6" role="tablist">
+          {TABS.map((t) => {
+            const Icon = t.icon;
+            const selected = activeTab === t.id;
+            return (
+              <button
+                key={t.id}
+                role="tab"
+                type="button"
+                aria-selected={selected}
+                onClick={() => setActiveTab(t.id)}
+                className={`min-h-[54px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition ${
+                  selected ? 'text-emerald-400' : 'text-[var(--text-secondary)]'
+                }`}
+              >
+                <Icon className="h-4 w-4" aria-hidden="true" />
+                <span>{t.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+    </div>
+  );
+}

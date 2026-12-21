@@ -1,0 +1,12 @@
+spring:
+  autoconfigure:
+    exclude: []
+  data:
+    redis:
+      # Supports either REDIS_URL (e.g. Upstash rediss://default:pass@host:6379) or host/port/password
+      url: ${REDIS_URL:}
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 3000ms
+      connect-timeout: 3000ms

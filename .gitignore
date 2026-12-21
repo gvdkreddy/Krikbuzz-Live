@@ -1,0 +1,29 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Java / Maven
+backend/target/
+*.class
+*.jar
+!backend/.mvn/wrapper/maven-wrapper.jar
+*.log
+
+# Node / Frontend / Load test
+node_modules/
+frontend/dist/
+frontend/playwright-report/
+frontend/test-results/
+load-test/dist/
+*.tsbuildinfo
+
+# Backend embedded static assets (copied during Docker/build)
+backend/src/main/resources/static/
+
+# IDE & OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
