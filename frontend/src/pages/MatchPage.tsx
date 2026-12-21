@@ -1,11 +1,12 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Radio, ClipboardList, Trophy, MessageSquare, Sparkles, BarChart3 } from 'lucide-react';
+import { Radio, ClipboardList, Trophy, MessageSquare, Sparkles, BarChart3, Globe } from 'lucide-react';
 import { api } from '../lib/api';
 import { useMatchSocket } from '../hooks/useMatchSocket';
 import { useMatchStore } from '../store/matchStore';
 import { ScoreboardHeader } from '../components/ScoreboardHeader';
+import { MatchesTab } from '../components/tabs/MatchesTab';
 import { LiveTab } from '../components/tabs/LiveTab';
 import { ScorecardTab } from '../components/tabs/ScorecardTab';
 import { PredictTab } from '../components/tabs/PredictTab';
@@ -16,10 +17,11 @@ const StatsTab = lazy(() =>
   import('../components/tabs/StatsTab').then((m) => ({ default: m.StatsTab }))
 );
 
-type TabId = 'live' | 'scorecard' | 'predict' | 'chat' | 'ask' | 'stats';
+type TabId = 'live' | 'matches' | 'scorecard' | 'predict' | 'chat' | 'ask' | 'stats';
 
 const TABS: { id: TabId; label: string; icon: typeof Radio }[] = [
   { id: 'live', label: 'Live', icon: Radio },
+  { id: 'matches', label: 'Matches', icon: Globe },
   { id: 'scorecard', label: 'Scorecard', icon: ClipboardList },
   { id: 'predict', label: 'Predict', icon: Trophy },
   { id: 'chat', label: 'Chat', icon: MessageSquare },
@@ -125,6 +127,9 @@ export function MatchPage() {
           {activeTab === 'live' && (
             <LiveTab matchId={matchId} loading={scorecardQuery.isLoading} />
           )}
+          {activeTab === 'matches' && (
+            <MatchesTab demoMatch={match} onOpenDemo={() => setActiveTab('live')} />
+          )}
           {activeTab === 'scorecard' && (
             <ScorecardTab
               scorecard={scorecardQuery.data}
@@ -151,7 +156,7 @@ export function MatchPage() {
         aria-label="Match sections"
         className="sm:hidden fixed bottom-0 inset-x-0 z-30 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
       >
-        <div className="grid grid-cols-6" role="tablist">
+        <div className="flex overflow-x-auto hide-scrollbar" role="tablist">
           {TABS.map((t) => {
             const Icon = t.icon;
             const selected = activeTab === t.id;
@@ -162,7 +167,7 @@ export function MatchPage() {
                 type="button"
                 aria-selected={selected}
                 onClick={() => setActiveTab(t.id)}
-                className={`min-h-[54px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition ${
+                className={`min-h-[54px] flex-1 min-w-[60px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition ${
                   selected ? 'text-emerald-400' : 'text-[var(--text-secondary)]'
                 }`}
               >

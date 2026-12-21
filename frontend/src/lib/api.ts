@@ -10,6 +10,7 @@ import type {
   MatchSummary,
   PredictionBucket,
   PredictionView,
+  RealMatchDetail,
   TargetWindow,
 } from '../types/api';
 
@@ -77,6 +78,9 @@ export const api = {
   listMatches: () => request<{ matches: MatchSummary[] }>('/api/matches'),
 
   getLiveCricket: () => request<LiveCricketResponse>('/api/live-cricket'),
+
+  getLiveCricketDetail: (matchId: string) =>
+    request<RealMatchDetail>(`/api/live-cricket/${encodeURIComponent(matchId)}`),
 
   getBalls: (matchId: string, since = 0) =>
     request<{ balls: BallMessage[] }>(`/api/matches/${encodeURIComponent(matchId)}/balls?since=${since}`),

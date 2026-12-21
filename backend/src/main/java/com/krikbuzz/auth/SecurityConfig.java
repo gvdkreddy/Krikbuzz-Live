@@ -66,7 +66,7 @@ public class SecurityConfig {
                                 res, jsonMapper, HttpServletResponse.SC_FORBIDDEN, "FORBIDDEN", "Admin role required"))
                 )
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.GET, "/api/health", "/api/live-cricket").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/health", "/api/live-cricket", "/api/live-cricket/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/signup", "/api/auth/login").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/matches", "/api/matches/*").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/matches/*/balls").permitAll()

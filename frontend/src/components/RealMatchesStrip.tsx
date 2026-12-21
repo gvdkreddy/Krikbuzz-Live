@@ -1,8 +1,13 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Globe, RefreshCw } from 'lucide-react';
+import { Globe, RefreshCw, ChevronRight } from 'lucide-react';
 import { api } from '../lib/api';
+import { RealMatchModal } from './RealMatchModal';
+import type { RealMatch } from '../types/api';
 
 export function RealMatchesStrip() {
+  const [selectedMatch, setSelectedMatch] = useState<RealMatch | null>(null);
+
   const query = useQuery({
     queryKey: ['live-cricket'],
     queryFn: () => api.getLiveCricket(),
@@ -13,7 +18,6 @@ export function RealMatchesStrip() {
   if (query.isLoading || !query.data) return null;
   const data = query.data;
 
-  // Never show mock data — if unconfigured, show a clean compact note with setup guidance
   if (!data.configured) {
     return (
       <section className="surface-card rounded-2xl px-4 py-3 flex items-center justify-between gap-3 text-xs">
@@ -32,7 +36,7 @@ export function RealMatchesStrip() {
       <div className="flex items-center justify-between text-xs px-1">
         <span className="font-bold flex items-center gap-1.5">
           <Globe className="h-3.5 w-3.5 text-emerald-400" />
-          Real Live Cricket ({data.provider})
+          Current &amp; Recent Matches — Tap to view scorecard
         </span>
         <div className="flex items-center gap-2 text-[var(--text-secondary)] tabular-nums">
           <span>{data.hitsUsedToday}/{data.hitsLimit} hits</span>
@@ -56,19 +60,21 @@ export function RealMatchesStrip() {
           {data.matches.map((m) => {
             const isLive = m.matchStarted && !m.matchEnded;
             return (
-              <article
+              <button
                 key={m.id}
-                className="surface-card rounded-xl p-3 min-w-[235px] max-w-[260px] shrink-0 flex flex-col gap-1.5"
+                type="button"
+                onClick={() => setSelectedMatch(m)}
+                className="text-left surface-card hover:border-emerald-400/50 rounded-xl p-3 min-w-[240px] max-w-[270px] shrink-0 flex flex-col gap-1.5 transition cursor-pointer"
               >
-                <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider">
+                <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider w-full">
                   <span className="text-[var(--text-secondary)]">{m.matchType || 'MATCH'}</span>
                   <span className={isLive ? 'text-emerald-400' : 'text-[var(--text-secondary)]'}>
                     {isLive ? '● LIVE' : m.matchEnded ? 'RESULT' : 'UPCOMING'}
                   </span>
                 </div>
-                <div className="text-xs font-semibold line-clamp-1">{m.name}</div>
+                <div className="text-xs font-semibold line-clamp-1 w-full">{m.name}</div>
                 {m.scores.length > 0 && (
-                  <div className="space-y-0.5 text-[11px] font-mono tabular-nums">
+                  <div className="space-y-0.5 text-[11px] font-mono tabular-nums w-full">
                     {m.scores.slice(-2).map((s, idx) => (
                       <div key={idx} className="flex justify-between gap-2">
                         <span className="truncate text-[var(--text-secondary)]">{s.inning}</span>
@@ -77,11 +83,18 @@ export function RealMatchesStrip() {
                     ))}
                   </div>
                 )}
-                <div className="text-[11px] text-emerald-400/90 line-clamp-1 mt-auto">{m.status}</div>
-              </article>
+                <div className="flex items-center justify-between gap-1 w-full mt-auto pt-0.5">
+                  <span className="text-[11px] text-emerald-400/90 line-clamp-1">{m.status}</span>
+                  <ChevronRight className="h-3.5 w-3.5 text-[var(--text-secondary)] shrink-0" />
+                </div>
+              </button>
             );
           })}
         </div>
+      )}
+
+      {selectedMatch && (
+        <RealMatchModal match={selectedMatch} onClose={() => setSelectedMatch(null)} />
       )}
     </section>
   );

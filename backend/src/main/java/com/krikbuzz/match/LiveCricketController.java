@@ -20,4 +20,9 @@ public class LiveCricketController {
     public ResponseEntity<LiveCricketService.LiveCricketResponse> currentMatches() {
         return ResponseEntity.ok(liveCricketService.getCurrentMatches());
     }
+
+    @GetMapping("/api/live-cricket/{matchId}")
+    public ResponseEntity<LiveCricketService.RealMatchDetail> matchDetail(@org.springframework.web.bind.annotation.PathVariable String matchId) {
+        return ResponseEntity.ok(liveCricketService.getMatchDetail(matchId));
+    }
 }

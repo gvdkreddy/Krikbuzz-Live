@@ -291,3 +291,48 @@ export interface LiveCricketResponse {
   error: string | null;
   matches: RealMatch[];
 }
+
+export interface RealBattingRow {
+  batsman: string;
+  dismissal: string;
+  runs: number;
+  balls: number;
+  fours: number;
+  sixes: number;
+  strikeRate: number;
+}
+
+export interface RealBowlingRow {
+  bowler: string;
+  overs: number;
+  maidens: number;
+  runs: number;
+  wickets: number;
+  economy: number;
+}
+
+export interface RealInningsDetail {
+  inning: string;
+  batting: RealBattingRow[];
+  bowling: RealBowlingRow[];
+}
+
+export interface RealMatchDetail {
+  id: string;
+  name: string;
+  matchType: string;
+  status: string;
+  venue: string;
+  date: string;
+  tossWinner: string | null;
+  tossChoice: string | null;
+  matchStarted: boolean;
+  matchEnded: boolean;
+  teams: RealTeamInfo[];
+  scores: RealScore[];
+  scorecard: RealInningsDetail[];
+  note: string | null;
+  fromCache: boolean;
+  hitsUsedToday: number;
+  hitsLimit: number;
+}
