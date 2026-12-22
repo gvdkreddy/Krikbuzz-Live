@@ -19,6 +19,8 @@ public class InMemoryMatchEventBus implements MatchEventBus {
     public void publish(String matchId, String eventType, Long ballSeq, String payloadJson) {
         if ("ball".equals(eventType) && ballSeq != null) {
             hub.broadcastBall(matchId, ballSeq, payloadJson);
+        } else if ("*".equals(matchId)) {
+            hub.broadcastToAllRooms(payloadJson);
         } else {
             hub.broadcastEvent(matchId, payloadJson);
         }

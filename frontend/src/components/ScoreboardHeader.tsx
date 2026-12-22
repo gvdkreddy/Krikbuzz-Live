@@ -156,7 +156,10 @@ export function ScoreboardHeader({ match, scorecard, lastUpdatedAt }: Scoreboard
 
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
             <div className="min-w-0">
-              <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
+                <span className="px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300 border border-amber-400/40 text-[9px] font-black uppercase tracking-wider">
+                  DEMO
+                </span>
                 <span className="font-semibold text-emerald-400 uppercase tracking-wide">
                   {activeCard?.battingTeamName ?? match?.teamHome.name ?? 'Loading…'}
                 </span>

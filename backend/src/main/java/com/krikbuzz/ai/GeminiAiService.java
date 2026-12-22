@@ -14,7 +14,9 @@ import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import jakarta.annotation.PreDestroy;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -38,9 +40,10 @@ public class GeminiAiService implements AiService {
     private final Counter failuresCounter;
     private final Counter callsCounter;
 
+    private static final ZoneId IST = ZoneId.of("Asia/Kolkata");
     // Rate budget tracking
     private final Deque<Long> minuteCalls = new ArrayDeque<>();
-    private LocalDate budgetDate = LocalDate.now();
+    private LocalDate budgetDate = LocalDate.now(IST);
     private final AtomicInteger dayCalls = new AtomicInteger(0);
 
     // Circuit breaker
@@ -387,11 +390,16 @@ public class GeminiAiService implements AiService {
     }
 
     private void rollDayIfNeeded() {
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(IST);
         if (!today.equals(budgetDate)) {
             budgetDate = today;
             dayCalls.set(0);
         }
+    }
+
+    @PreDestroy
+    public void shutdown() {
+        executor.shutdownNow();
     }
 
     private static String sanitizeDataBlock(String input) {

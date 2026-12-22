@@ -90,4 +90,13 @@ public class RealtimePublisher {
         ));
         eventBus.publish(matchId, "reaction", null, json);
     }
+
+    public void publishRealMatches(Object realMatchesPayload) {
+        String json = jsonMapper.writeValueAsString(Map.of(
+                "type", "real_matches",
+                "data", realMatchesPayload,
+                "timestamp", Instant.now().toString()
+        ));
+        eventBus.publish("*", "real_matches", null, json);
+    }
 }

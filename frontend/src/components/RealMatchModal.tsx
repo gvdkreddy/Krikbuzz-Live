@@ -1,5 +1,6 @@
+import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { X, MapPin, Calendar, RefreshCw, AlertCircle } from 'lucide-react';
+import { X, MapPin, Calendar, RefreshCw, AlertCircle, Clock } from 'lucide-react';
 import { api } from '../lib/api';
 import type { RealMatch } from '../types/api';
 
@@ -9,6 +10,14 @@ interface RealMatchModalProps {
 }
 
 export function RealMatchModal({ match, onClose }: RealMatchModalProps) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   const detailQuery = useQuery({
     queryKey: ['live-cricket-detail', match.id],
     queryFn: () => api.getLiveCricketDetail(match.id),
@@ -18,7 +27,13 @@ export function RealMatchModal({ match, onClose }: RealMatchModalProps) {
   const detail = detailQuery.data;
   const teams = detail?.teams?.length ? detail.teams : match.teams;
   const scores = detail?.scores?.length ? detail.scores : match.scores;
-  const isLive = (detail?.matchStarted ?? match.matchStarted) && !(detail?.matchEnded ?? match.matchEnded);
+  const state = detail?.state ?? match.state;
+  const isLive = state === 'LIVE';
+  const crr = detail?.currentRunRate ?? match.currentRunRate;
+  const target = detail?.target ?? match.target;
+  const rrr = detail?.requiredRunRate ?? match.requiredRunRate;
+  const startTimeIst = detail?.startTimeIst ?? match.startTimeIst;
+  const tournament = detail?.tournament || match.tournament;
 
   return (
     <div
@@ -32,13 +47,15 @@ export function RealMatchModal({ match, onClose }: RealMatchModalProps) {
         {/* Header */}
         <div className="px-4 py-3.5 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/60 flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider mb-1">
-              <span className="text-[var(--text-secondary)]">{match.matchType || 'MATCH'}</span>
-              <span className={isLive ? 'text-emerald-400' : 'text-amber-400'}>
-                {isLive ? '● LIVE' : match.matchEnded ? 'RESULT' : 'UPCOMING'}
+            <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wider mb-1">
+              <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400">REAL MATCH</span>
+              <span className="text-[var(--text-secondary)]">{match.matchType || 'CRICKET'}</span>
+              <span className={isLive ? 'text-emerald-400' : state === 'ABANDONED' ? 'text-slate-400' : 'text-amber-400'}>
+                {isLive ? '● LIVE' : state}
               </span>
             </div>
             <h2 className="text-base sm:text-lg font-bold font-[var(--font-display)] leading-snug">{match.name}</h2>
+            {tournament && <p className="text-xs text-emerald-400/90 mt-0.5">{tournament}</p>}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--text-secondary)] mt-1">
               {match.venue && (
                 <span className="inline-flex items-center gap-1">
@@ -46,12 +63,17 @@ export function RealMatchModal({ match, onClose }: RealMatchModalProps) {
                   {match.venue}
                 </span>
               )}
-              {match.date && (
+              {startTimeIst ? (
+                <span className="inline-flex items-center gap-1" title={match.dateTimeGMT ? `UTC: ${match.dateTimeGMT}` : undefined}>
+                  <Clock className="h-3.5 w-3.5 shrink-0" />
+                  {startTimeIst}
+                </span>
+              ) : match.date ? (
                 <span className="inline-flex items-center gap-1">
                   <Calendar className="h-3.5 w-3.5 shrink-0" />
                   {match.date}
                 </span>
-              )}
+              ) : null}
             </div>
           </div>
           <button
@@ -80,30 +102,47 @@ export function RealMatchModal({ match, onClose }: RealMatchModalProps) {
                       />
                     )}
                     <span>{t.name}</span>
+                    {t.shortName && <span className="text-[11px] text-[var(--text-secondary)] font-mono">({t.shortName})</span>}
                   </div>
                 ))}
               </div>
             )}
 
-            {scores.length > 0 && (
-              <div className="space-y-1 pt-1 border-t border-[var(--border-subtle)]">
+            {scores.length > 0 ? (
+              <div className="space-y-1.5 pt-2 border-t border-[var(--border-subtle)]">
                 {scores.map((s, idx) => (
-                  <div key={idx} className="flex items-center justify-between text-sm font-mono tabular-nums">
-                    <span className="text-[var(--text-secondary)] font-sans">{s.inning}</span>
-                    <strong>{s.runs}/{s.wickets} ({s.overs} ov)</strong>
+                  <div key={idx} className="flex items-center justify-between gap-2 text-sm font-mono tabular-nums">
+                    <span className="text-[var(--text-secondary)] font-sans truncate">{s.inning}</span>
+                    <div className="shrink-0 flex items-center gap-2">
+                      <strong>{s.runs}/{s.wickets} ({s.overs} ov)</strong>
+                      {s.runRate !== null && (
+                        <span className="text-[11px] text-[var(--text-secondary)]">RR {s.runRate.toFixed(2)}</span>
+                      )}
+                    </div>
                   </div>
                 ))}
+              </div>
+            ) : (
+              <p className="text-xs text-[var(--text-secondary)] pt-1 border-t border-[var(--border-subtle)]">
+                Scores: Unavailable (match has not started or provider has not published scores yet).
+              </p>
+            )}
+
+            {(crr !== null || target !== null || rrr !== null) && (
+              <div className="flex flex-wrap gap-3 text-xs font-mono tabular-nums pt-1">
+                {crr !== null && <span>CRR: <strong>{crr.toFixed(2)}</strong></span>}
+                {target !== null && <span>Target: <strong className="text-amber-400">{target}</strong></span>}
+                {rrr !== null && <span>RRR: <strong className="text-emerald-400">{rrr.toFixed(2)}</strong></span>}
               </div>
             )}
 
             <div className="text-sm font-semibold text-emerald-400">
-              {detail?.status || match.status}
+              {detail?.status || match.status || 'Status unavailable'}
             </div>
-            {detail?.tossWinner && (
-              <div className="text-xs text-[var(--text-secondary)]">
-                Toss: {detail.tossWinner} elected to {detail.tossChoice || 'play'}
-              </div>
-            )}
+            <div className="text-xs text-[var(--text-secondary)] flex flex-wrap gap-x-4 gap-y-1">
+              <span>Toss: {detail?.tossWinner ? `${detail.tossWinner} elected to ${detail.tossChoice || 'play'}` : 'Unavailable'}</span>
+              <span>Ball-by-ball: {match.bbbEnabled ? 'Supported' : 'Unavailable on free provider feed'}</span>
+            </div>
           </div>
 
           {/* Detailed Scorecard */}
@@ -195,7 +234,7 @@ export function RealMatchModal({ match, onClose }: RealMatchModalProps) {
             ))
           ) : (
             <div className="surface-card rounded-xl p-4 text-xs text-[var(--text-secondary)]">
-              {detail?.note || 'Full scorecard is not available yet for this match.'}
+              Detailed player scorecard: <strong>Unavailable</strong>. {detail?.note || ''}
             </div>
           )}
 

@@ -77,7 +77,8 @@ export const api = {
 
   listMatches: () => request<{ matches: MatchSummary[] }>('/api/matches'),
 
-  getLiveCricket: () => request<LiveCricketResponse>('/api/live-cricket'),
+  getLiveCricket: (refresh = false) =>
+    request<LiveCricketResponse>(`/api/live-cricket${refresh ? '?refresh=true' : ''}`),
 
   getLiveCricketDetail: (matchId: string) =>
     request<RealMatchDetail>(`/api/live-cricket/${encodeURIComponent(matchId)}`),

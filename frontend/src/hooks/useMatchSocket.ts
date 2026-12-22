@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { api } from '../lib/api';
 import { useMatchStore } from '../store/matchStore';
-import type { BallMessage, ChatMessageView, InningsSummaryView, LeaderboardResponse, TargetWindow } from '../types/api';
+import type { BallMessage, ChatMessageView, InningsSummaryView, LeaderboardResponse, LiveCricketResponse, TargetWindow } from '../types/api';
 
 /**
  * Manages the native WebSocket connection to /ws?matchId=<id>&since=<seq>.
@@ -105,6 +105,8 @@ export function useMatchSocket(matchId: string) {
             s.setPresenceCount(data.count);
           } else if (data.type === 'reaction' && data.emoji) {
             s.addReaction(String(data.emoji));
+          } else if (data.type === 'real_matches' && data.data) {
+            s.setRealMatches(data.data as LiveCricketResponse);
           }
         } catch {
           // ignore malformed frame

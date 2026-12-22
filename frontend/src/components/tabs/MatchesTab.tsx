@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Globe, MapPin, RefreshCw, Radio, ChevronRight } from 'lucide-react';
+import { Globe, MapPin, RefreshCw, Radio, ChevronRight, Clock, AlertTriangle } from 'lucide-react';
 import { api } from '../../lib/api';
+import { useMatchStore } from '../../store/matchStore';
 import { RealMatchModal } from '../RealMatchModal';
 import type { MatchSummary, RealMatch } from '../../types/api';
 
@@ -10,91 +11,115 @@ interface MatchesTabProps {
   onOpenDemo: () => void;
 }
 
+type FilterKey = 'today' | 'live' | 'all' | 'upcoming' | 'result';
+
 export function MatchesTab({ demoMatch, onOpenDemo }: MatchesTabProps) {
-  const [filter, setFilter] = useState<'all' | 'live' | 'upcoming' | 'result'>('all');
+  const [filter, setFilter] = useState<FilterKey>('today');
   const [selectedMatch, setSelectedMatch] = useState<RealMatch | null>(null);
+  const [manualRefreshing, setManualRefreshing] = useState(false);
+
+  const wsRealMatches = useMatchStore((s) => s.realMatches);
+  const setRealMatches = useMatchStore((s) => s.setRealMatches);
 
   const realQuery = useQuery({
     queryKey: ['live-cricket'],
-    queryFn: () => api.getLiveCricket(),
-    staleTime: 180_000,
-    refetchInterval: 180_000,
+    queryFn: () => api.getLiveCricket(false),
+    staleTime: 300_000,
+    refetchInterval: 300_000,
   });
 
-  const allReal = realQuery.data?.matches ?? [];
+  useEffect(() => {
+    if (realQuery.data) setRealMatches(realQuery.data);
+  }, [realQuery.data, setRealMatches]);
+
+  const data = wsRealMatches ?? realQuery.data;
+  const allReal = data?.matches ?? [];
+
+  const handleManualRefresh = async () => {
+    setManualRefreshing(true);
+    try {
+      const fresh = await api.getLiveCricket(true);
+      setRealMatches(fresh);
+    } finally {
+      setManualRefreshing(false);
+    }
+  };
+
+  // Auto-fallback to 'all' if no matches strictly match today's IST date
+  const effectiveFilter: FilterKey =
+    filter === 'today' && allReal.length > 0 && !allReal.some((m) => m.isTodayIst)
+      ? 'all'
+      : filter;
+
   const filtered = allReal.filter((m) => {
-    if (filter === 'live') return m.matchStarted && !m.matchEnded;
-    if (filter === 'upcoming') return !m.matchStarted;
-    if (filter === 'result') return m.matchEnded;
+    if (effectiveFilter === 'live') return m.state === 'LIVE';
+    if (effectiveFilter === 'today') return m.isTodayIst;
+    if (effectiveFilter === 'upcoming') return m.state === 'UPCOMING';
+    if (effectiveFilter === 'result') return m.state === 'RESULT' || m.state === 'ABANDONED';
     return true;
   });
 
+  const liveCount = allReal.filter((m) => m.state === 'LIVE').length;
+  const todayCount = allReal.filter((m) => m.isTodayIst).length;
+  const upcomingCount = allReal.filter((m) => m.state === 'UPCOMING').length;
+  const resultCount = allReal.filter((m) => m.state === 'RESULT' || m.state === 'ABANDONED').length;
+
   return (
     <div className="space-y-4">
-      {/* Continuous live interactive match */}
-      <section className="space-y-2">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] px-1">
-          Interactive Ball-by-Ball Arena
-        </h2>
-        <button
-          type="button"
-          onClick={onOpenDemo}
-          className="w-full text-left surface-card hover:border-emerald-400/60 rounded-2xl p-4 flex items-center justify-between gap-3 transition border-l-4 border-l-emerald-400"
-        >
-          <div className="min-w-0 space-y-1">
-            <div className="flex items-center gap-2 text-xs font-bold text-emerald-400">
-              <Radio className="h-3.5 w-3.5" />
-              <span>LIVE · 2.5s Ball-by-Ball · Predictions · Chat · Ask</span>
-            </div>
-            <div className="text-base font-bold font-[var(--font-display)] truncate">
-              {demoMatch?.title ?? 'Deccan Comets vs Coastal Strikers'}
-            </div>
-            <div className="text-xs text-[var(--text-secondary)] font-mono tabular-nums">
-              {demoMatch ? `${demoMatch.score.runs}/${demoMatch.score.wickets} (${demoMatch.score.overs} ov) · CRR ${demoMatch.score.runRate.toFixed(2)} · Game #${demoMatch.currentGameNo}` : 'Loading live stream…'}
-            </div>
-          </div>
-          <ChevronRight className="h-5 w-5 text-emerald-400 shrink-0" />
-        </button>
-      </section>
-
-      {/* Real matches from CricketData.org */}
+      {/* Real-world cricket matches */}
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-1.5">
-            <Globe className="h-3.5 w-3.5 text-emerald-400" />
-            Current &amp; Recent Real Matches
-          </h2>
+          <div>
+            <h2 className="text-sm font-bold flex items-center gap-1.5">
+              <Globe className="h-4 w-4 text-emerald-400" />
+              Real Cricket Matches
+              {data?.currentDateIst && (
+                <span className="text-xs font-normal text-[var(--text-secondary)]">
+                  · {data.currentDateIst} (IST)
+                </span>
+              )}
+            </h2>
+          </div>
           <div className="flex items-center gap-2">
-            {realQuery.data && (
+            {data && (
               <span className="text-[11px] text-[var(--text-secondary)] tabular-nums">
-                {realQuery.data.hitsUsedToday}/{realQuery.data.hitsLimit} hits today
+                {data.hitsUsedToday}/{data.hitsLimit} hits · {data.totalAvailable} total
               </span>
             )}
             <button
               type="button"
-              onClick={() => void realQuery.refetch()}
+              disabled={manualRefreshing}
+              onClick={() => void handleManualRefresh()}
               aria-label="Refresh real matches"
-              className="min-h-[34px] px-2.5 rounded-lg surface-card inline-flex items-center gap-1 text-xs font-semibold hover:bg-white/5"
+              className="min-h-[36px] px-3 rounded-lg surface-card inline-flex items-center gap-1.5 text-xs font-semibold hover:bg-white/5 disabled:opacity-50"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${realQuery.isFetching ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`h-3.5 w-3.5 ${manualRefreshing || realQuery.isFetching ? 'animate-spin' : ''}`} />
               Refresh
             </button>
           </div>
         </div>
 
+        {data?.stale && data.error && (
+          <div role="status" className="rounded-xl px-3.5 py-2 text-xs bg-amber-500/15 border border-amber-400/40 text-amber-300 flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span>Stale data notice: {data.error}</span>
+          </div>
+        )}
+
         <div className="flex gap-1.5 overflow-x-auto hide-scrollbar">
           {([
-            ['all', 'All'],
-            ['live', 'Live'],
-            ['upcoming', 'Upcoming'],
-            ['result', 'Results'],
+            ['today', `Today IST (${todayCount})`],
+            ['live', `Live (${liveCount})`],
+            ['all', `All (${allReal.length})`],
+            ['upcoming', `Upcoming (${upcomingCount})`],
+            ['result', `Results (${resultCount})`],
           ] as const).map(([key, label]) => (
             <button
               key={key}
               type="button"
               onClick={() => setFilter(key)}
-              className={`min-h-[36px] px-3.5 rounded-full text-xs font-bold transition ${
-                filter === key
+              className={`min-h-[36px] px-3.5 rounded-full text-xs font-bold whitespace-nowrap transition ${
+                effectiveFilter === key
                   ? 'bg-emerald-500 text-slate-950'
                   : 'surface-card text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
@@ -104,66 +129,132 @@ export function MatchesTab({ demoMatch, onOpenDemo }: MatchesTabProps) {
           ))}
         </div>
 
-        {realQuery.isLoading ? (
+        {realQuery.isLoading && !data ? (
           <div className="grid sm:grid-cols-2 gap-3 animate-pulse">
-            {[1, 2, 3, 4].map((i) => <div key={i} className="surface-card rounded-2xl h-32" />)}
+            {[1, 2, 3, 4].map((i) => <div key={i} className="surface-card rounded-2xl h-36" />)}
           </div>
-        ) : !realQuery.data?.configured ? (
+        ) : !data?.configured ? (
           <div className="surface-card rounded-2xl p-6 text-center text-sm text-[var(--text-secondary)]">
-            Set <code className="font-mono text-emerald-400">CRICKETDATA_API_KEY</code> in <code className="font-mono">.env</code> to load real international and league matches.
+            Set <code className="font-mono text-emerald-400">CRICKETDATA_API_KEY</code> in root <code className="font-mono">.env</code> to load live real-world cricket matches.
           </div>
         ) : filtered.length === 0 ? (
           <div className="surface-card rounded-2xl p-6 text-center text-sm text-[var(--text-secondary)]">
-            No {filter === 'all' ? '' : filter + ' '}matches returned right now by CricketData.org.
+            No {effectiveFilter === 'all' ? '' : effectiveFilter + ' '}matches returned by CricketData.org right now.
           </div>
         ) : (
           <div className="grid sm:grid-cols-2 gap-3">
             {filtered.map((m) => {
-              const isLive = m.matchStarted && !m.matchEnded;
+              const isLive = m.state === 'LIVE';
               return (
                 <button
                   key={m.id}
                   type="button"
                   onClick={() => setSelectedMatch(m)}
-                  className="text-left surface-card hover:border-emerald-400/50 rounded-2xl p-4 flex flex-col gap-2 transition"
+                  className={`text-left surface-card hover:border-emerald-400/50 rounded-2xl p-4 flex flex-col gap-2 transition ${
+                    isLive ? 'border-l-4 border-l-emerald-400' : ''
+                  }`}
                 >
-                  <div className="flex items-center justify-between w-full text-[11px] font-bold uppercase tracking-wider">
-                    <span className="text-[var(--text-secondary)]">{m.matchType || 'MATCH'} · {m.date}</span>
-                    <span className={isLive ? 'text-emerald-400' : m.matchEnded ? 'text-amber-400' : 'text-sky-400'}>
-                      {isLive ? '● LIVE' : m.matchEnded ? 'RESULT' : 'UPCOMING'}
+                  <div className="flex items-center justify-between w-full text-[11px] font-bold uppercase tracking-wider gap-2">
+                    <span className="text-[var(--text-secondary)] truncate">
+                      {m.matchType || 'CRICKET'}{m.isTodayIst ? ' · TODAY' : ''}
+                    </span>
+                    <span className={
+                      isLive ? 'text-emerald-400' : m.state === 'RESULT' ? 'text-amber-400' : m.state === 'ABANDONED' ? 'text-slate-400' : 'text-sky-400'
+                    }>
+                      {isLive ? '● LIVE' : m.state}
                     </span>
                   </div>
 
                   <div className="font-bold text-sm leading-snug">{m.name}</div>
+                  {m.tournament && (
+                    <div className="text-[11px] text-[var(--text-secondary)] line-clamp-1">{m.tournament}</div>
+                  )}
 
-                  {m.scores.length > 0 && (
-                    <div className="space-y-1 text-xs font-mono tabular-nums pt-1 border-t border-[var(--border-subtle)] w-full">
+                  {m.teams.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {m.teams.map((t, idx) => (
+                        <span key={`${t.name}-${idx}`} className="inline-flex items-center gap-1.5 text-[11px] font-medium">
+                          {t.img && <img src={t.img} alt={t.name} className="h-4 w-4 rounded-full object-cover" />}
+                          <span>{t.shortName || t.name}</span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {m.scores.length > 0 ? (
+                    <div className="space-y-1 text-xs font-mono tabular-nums pt-1.5 border-t border-[var(--border-subtle)] w-full">
                       {m.scores.map((s, idx) => (
                         <div key={idx} className="flex justify-between gap-2">
                           <span className="truncate font-sans text-[var(--text-secondary)]">{s.inning}</span>
                           <strong className="shrink-0">{s.runs}/{s.wickets} ({s.overs})</strong>
                         </div>
                       ))}
+                      {(m.currentRunRate !== null || m.requiredRunRate !== null) && isLive && (
+                        <div className="text-[10px] text-[var(--text-secondary)] flex gap-3 pt-0.5">
+                          {m.currentRunRate !== null && <span>CRR {m.currentRunRate.toFixed(2)}</span>}
+                          {m.target !== null && <span>TGT {m.target}</span>}
+                          {m.requiredRunRate !== null && <span className="text-emerald-400">RRR {m.requiredRunRate.toFixed(2)}</span>}
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="text-[11px] text-[var(--text-secondary)] pt-1 border-t border-[var(--border-subtle)] w-full">
+                      Scores unavailable yet
                     </div>
                   )}
 
                   <div className="flex items-center justify-between gap-2 mt-auto pt-1 w-full">
-                    <span className="text-xs font-semibold text-emerald-400 line-clamp-1">{m.status}</span>
+                    <span className="text-xs font-semibold text-emerald-400 line-clamp-1">{m.status || 'Unavailable'}</span>
                     <span className="text-[11px] text-[var(--text-secondary)] inline-flex items-center gap-0.5 shrink-0">
-                      Scorecard <ChevronRight className="h-3.5 w-3.5" />
+                      Details <ChevronRight className="h-3.5 w-3.5" />
                     </span>
                   </div>
-                  {m.venue && (
-                    <div className="text-[11px] text-[var(--text-secondary)] inline-flex items-center gap-1 truncate w-full">
-                      <MapPin className="h-3 w-3 shrink-0" />
-                      <span className="truncate">{m.venue}</span>
-                    </div>
-                  )}
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-secondary)] w-full">
+                    {m.startTimeIst && (
+                      <span className="inline-flex items-center gap-1">
+                        <Clock className="h-3 w-3 shrink-0" />
+                        {m.startTimeIst}
+                      </span>
+                    )}
+                    {m.venue && (
+                      <span className="inline-flex items-center gap-1 truncate max-w-[65%]">
+                        <MapPin className="h-3 w-3 shrink-0" />
+                        <span className="truncate">{m.venue}</span>
+                      </span>
+                    )}
+                  </div>
                 </button>
               );
             })}
           </div>
         )}
+      </section>
+
+      {/* Clearly separated DEMO simulated arena */}
+      <section className="space-y-2 pt-2 border-t border-[var(--border-subtle)]">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] px-1 flex items-center gap-2">
+          <span className="px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300 border border-amber-400/40 text-[9px] font-black">DEMO</span>
+          Simulated Ball-by-Ball Testing Arena (Separate from Real Matches)
+        </h2>
+        <button
+          type="button"
+          onClick={onOpenDemo}
+          className="w-full text-left surface-card hover:border-amber-400/60 rounded-2xl p-4 flex items-center justify-between gap-3 transition"
+        >
+          <div className="min-w-0 space-y-1">
+            <div className="flex items-center gap-2 text-xs font-bold text-amber-400">
+              <Radio className="h-3.5 w-3.5" />
+              <span>SIMULATED DEMO · 2.5s Ball-by-Ball · Predictions · Chat · Ask</span>
+            </div>
+            <div className="text-base font-bold font-[var(--font-display)] truncate">
+              {demoMatch?.title ?? 'Deccan Comets vs Coastal Strikers'}
+            </div>
+            <div className="text-xs text-[var(--text-secondary)] font-mono tabular-nums">
+              {demoMatch ? `${demoMatch.score.runs}/${demoMatch.score.wickets} (${demoMatch.score.overs} ov) · CRR ${demoMatch.score.runRate.toFixed(2)} · Game #${demoMatch.currentGameNo}` : 'Loading demo stream…'}
+            </div>
+          </div>
+          <ChevronRight className="h-5 w-5 text-amber-400 shrink-0" />
+        </button>
       </section>
 
       {selectedMatch && (

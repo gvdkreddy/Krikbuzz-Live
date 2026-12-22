@@ -93,5 +93,6 @@ app:
     request-timeout-ms: ${GEMINI_REQUEST_TIMEOUT_MS:12000}
   cricketdata:
     api-key: ${CRICKETDATA_API_KEY:}
-    cache-seconds: ${CRICKETDATA_CACHE_SECONDS:180}
+    cache-seconds: ${CRICKETDATA_CACHE_SECONDS:300}
+    poll-interval-ms: ${CRICKETDATA_POLL_INTERVAL_MS:300000}
     max-hits-per-day: ${CRICKETDATA_MAX_HITS_PER_DAY:90}

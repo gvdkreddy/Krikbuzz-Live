@@ -266,28 +266,45 @@ export interface RealScore {
   wickets: number;
   overs: number;
   inning: string;
+  runRate: number | null;
 }
 
 export interface RealMatch {
   id: string;
   name: string;
+  tournament: string;
   matchType: string;
+  state: 'LIVE' | 'UPCOMING' | 'RESULT' | 'ABANDONED';
   status: string;
   venue: string;
-  date: string;
+  date: string | null;
+  dateTimeGMT: string | null;
+  dateIst: string | null;
+  startTimeIst: string | null;
+  isTodayIst: boolean;
   matchStarted: boolean;
   matchEnded: boolean;
+  bbbEnabled: boolean;
   teams: RealTeamInfo[];
   scores: RealScore[];
+  currentRunRate: number | null;
+  target: number | null;
+  requiredRunRate: number | null;
 }
 
 export interface LiveCricketResponse {
   configured: boolean;
   provider: string;
+  currentDateIst: string;
   fetchedAt: string | null;
   fromCache: boolean;
+  stale: boolean;
   hitsUsedToday: number;
   hitsLimit: number;
+  totalAvailable: number;
+  liveCount: number;
+  todayCount: number;
+  bbbSupportedOnTier: boolean;
   error: string | null;
   matches: RealMatch[];
 }
@@ -320,16 +337,24 @@ export interface RealInningsDetail {
 export interface RealMatchDetail {
   id: string;
   name: string;
+  tournament: string;
   matchType: string;
+  state: 'LIVE' | 'UPCOMING' | 'RESULT' | 'ABANDONED';
   status: string;
   venue: string;
-  date: string;
+  date: string | null;
+  dateTimeGMT: string | null;
+  startTimeIst: string | null;
   tossWinner: string | null;
   tossChoice: string | null;
   matchStarted: boolean;
   matchEnded: boolean;
+  bbbEnabled: boolean;
   teams: RealTeamInfo[];
   scores: RealScore[];
+  currentRunRate: number | null;
+  target: number | null;
+  requiredRunRate: number | null;
   scorecard: RealInningsDetail[];
   note: string | null;
   fromCache: boolean;

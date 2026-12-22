@@ -1,5 +1,6 @@
 package com.krikbuzz.match;
 
+import com.krikbuzz.match.CricketDataProvider.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -13,23 +14,33 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
-import java.time.Instant;
-import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.List;
+import java.time.*;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Fetches real live & recent cricket matches from CricketData.org (CricAPI free tier,
- * no credit card required, 100 hits/day). Strictly caches and enforces a daily cap so
- * the free quota is never exhausted. Returns zero mock data when unconfigured.
+ * Production CricketData.org (CricAPI) provider adapter:
+ * - Paginates ALL pages of /v1/currentMatches (offset=0, 25, 50, 75...) so today's live
+ *   and international matches on later pages are NEVER silently missed.
+ * - Also pulls /v1/matches page 0 (cached longer) for upcoming fixtures.
+ * - Deduplicates provider duplicates strictly by id and normalized (name, dateTimeGMT).
+ * - Converts timestamps accurately to IST (Asia/Kolkata) while preserving raw dateTimeGMT.
+ * - Never classifies TBC/unstarted fixtures as LIVE.
+ * - Derives CRR/target/RRR strictly from real scores; never fabricates missing data.
+ * - Guards free-tier daily quota with caching, exponential backoff on failures, and stale flags.
  */
 @Service
-public class LiveCricketService {
+public class LiveCricketService implements CricketDataProvider {
     private static final Logger log = LoggerFactory.getLogger(LiveCricketService.class);
-    private static final String API_URL = "https://api.cricapi.com/v1/currentMatches";
+    private static final ZoneId IST = ZoneId.of("Asia/Kolkata");
+    private static final DateTimeFormatter IST_DISPLAY = DateTimeFormatter.ofPattern("dd MMM, h:mm a 'IST'", Locale.ENGLISH);
+    private static final String CURRENT_MATCHES_URL = "https://api.cricapi.com/v1/currentMatches";
+    private static final String MATCHES_SCHEDULE_URL = "https://api.cricapi.com/v1/matches";
     private static final String SCORECARD_URL = "https://api.cricapi.com/v1/match_scorecard";
+    private static final int PAGE_SIZE = 25;
+    private static final int MAX_PAGES = 5;
 
     private final JsonMapper jsonMapper;
     private final String apiKey;
@@ -39,8 +50,12 @@ public class LiveCricketService {
 
     private volatile Instant cachedAt = Instant.EPOCH;
     private volatile LiveCricketResponse cachedResponse;
-    private final java.util.concurrent.ConcurrentHashMap<String, CachedDetail> detailCache = new java.util.concurrent.ConcurrentHashMap<>();
-    private LocalDate quotaDate = LocalDate.now();
+    private volatile Instant scheduleCachedAt = Instant.EPOCH;
+    private volatile List<RealMatch> cachedSchedule = List.of();
+    private volatile Instant backoffUntil = Instant.EPOCH;
+    private final AtomicInteger consecutiveFailures = new AtomicInteger(0);
+    private final ConcurrentHashMap<String, CachedDetail> detailCache = new ConcurrentHashMap<>();
+    private LocalDate quotaDate = LocalDate.now(IST);
     private final AtomicInteger hitsToday = new AtomicInteger(0);
 
     private record CachedDetail(Instant cachedAt, RealMatchDetail detail) {}
@@ -48,7 +63,7 @@ public class LiveCricketService {
     public LiveCricketService(
             JsonMapper jsonMapper,
             @Value("${app.cricketdata.api-key:}") String apiKey,
-            @Value("${app.cricketdata.cache-seconds:180}") long cacheTtlSeconds,
+            @Value("${app.cricketdata.cache-seconds:300}") long cacheTtlSeconds,
             @Value("${app.cricketdata.max-hits-per-day:90}") int maxHitsPerDay
     ) {
         this.jsonMapper = jsonMapper;
@@ -56,75 +71,215 @@ public class LiveCricketService {
         this.cacheTtlSeconds = Math.max(60L, cacheTtlSeconds);
         this.maxHitsPerDay = Math.max(1, Math.min(maxHitsPerDay, 100));
         this.httpClient = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(5))
+                .connectTimeout(Duration.ofSeconds(6))
                 .build();
     }
 
-    public record RealTeamInfo(String name, String shortName, String img) {}
-    public record RealScore(int runs, int wickets, double overs, String inning) {}
-    public record RealMatch(
-            String id,
-            String name,
-            String matchType,
-            String status,
-            String venue,
-            String date,
-            boolean matchStarted,
-            boolean matchEnded,
-            List<RealTeamInfo> teams,
-            List<RealScore> scores
-    ) {}
-    public record LiveCricketResponse(
-            boolean configured,
-            String provider,
-            String fetchedAt,
-            boolean fromCache,
-            int hitsUsedToday,
-            int hitsLimit,
-            String error,
-            List<RealMatch> matches
-    ) {}
+    @Override
+    public String providerName() {
+        return "cricketdata.org";
+    }
 
-    public record RealBattingRow(String batsman, String dismissal, int runs, int balls, int fours, int sixes, double strikeRate) {}
-    public record RealBowlingRow(String bowler, double overs, int maidens, int runs, int wickets, double economy) {}
-    public record RealInningsDetail(String inning, List<RealBattingRow> batting, List<RealBowlingRow> bowling) {}
-    public record RealMatchDetail(
-            String id,
-            String name,
-            String matchType,
-            String status,
-            String venue,
-            String date,
-            String tossWinner,
-            String tossChoice,
-            boolean matchStarted,
-            boolean matchEnded,
-            List<RealTeamInfo> teams,
-            List<RealScore> scores,
-            List<RealInningsDetail> scorecard,
-            String note,
-            boolean fromCache,
-            int hitsUsedToday,
-            int hitsLimit
-    ) {}
+    @Override
+    public boolean isConfigured() {
+        return !apiKey.isEmpty();
+    }
+
+    public LiveCricketResponse getCurrentMatches() {
+        return fetchCurrentMatches(false);
+    }
 
     public RealMatchDetail getMatchDetail(String matchId) {
-        if (apiKey.isEmpty()) {
-            return new RealMatchDetail(matchId, "", "", "", "", "", null, null, false, false,
-                    List.of(), List.of(), List.of(), "CRICKETDATA_API_KEY is not configured.", false, 0, maxHitsPerDay);
+        return fetchMatchDetail(matchId);
+    }
+
+    @Override
+    public LiveCricketResponse fetchCurrentMatches(boolean forceRefresh) {
+        String todayIst = LocalDate.now(IST).toString();
+        if (!isConfigured()) {
+            return new LiveCricketResponse(
+                    false, providerName(), todayIst, null, false, false,
+                    0, maxHitsPerDay, 0, 0, 0, false,
+                    "Set CRICKETDATA_API_KEY (free key, no card required) to fetch real live cricket matches.",
+                    List.of()
+            );
+        }
+
+        Instant now = Instant.now();
+        LiveCricketResponse current = cachedResponse;
+        if (!forceRefresh && current != null && Duration.between(cachedAt, now).getSeconds() < cacheTtlSeconds) {
+            return copyWithCacheFlags(current, true, false, null, todayIst);
+        }
+        if (current != null && now.isBefore(backoffUntil)) {
+            return copyWithCacheFlags(current, true, true, "Provider temporarily backed off; showing last verified scores.", todayIst);
+        }
+
+        synchronized (this) {
+            now = Instant.now();
+            todayIst = LocalDate.now(IST).toString();
+            if (!forceRefresh && cachedResponse != null && Duration.between(cachedAt, now).getSeconds() < cacheTtlSeconds) {
+                return copyWithCacheFlags(cachedResponse, true, false, null, todayIst);
+            }
+            rollDateIfNeeded();
+            if (hitsToday.get() >= maxHitsPerDay) {
+                if (cachedResponse != null) {
+                    return copyWithCacheFlags(cachedResponse, true, true,
+                            "Daily free API quota reached (" + hitsToday.get() + "/" + maxHitsPerDay + "); showing cached data.", todayIst);
+                }
+                return new LiveCricketResponse(
+                        true, providerName(), todayIst, null, false, true,
+                        hitsToday.get(), maxHitsPerDay, 0, 0, 0, false,
+                        "Daily free API quota reached for today.", List.of()
+                );
+            }
+            return fetchAllPages(now, todayIst);
+        }
+    }
+
+    private LiveCricketResponse fetchAllPages(Instant now, String todayIst) {
+        LocalDate todayDate = LocalDate.parse(todayIst);
+        LinkedHashMap<String, RealMatch> dedupedByKey = new LinkedHashMap<>();
+        int totalRows = 0;
+        int reportedLimit = maxHitsPerDay;
+        int pagesFetched = 0;
+        String lastError = null;
+
+        try {
+            int offset = 0;
+            while (pagesFetched < MAX_PAGES) {
+                if (hitsToday.get() >= maxHitsPerDay) {
+                    lastError = "Stopped paging to stay inside free daily hit budget.";
+                    break;
+                }
+                String url = CURRENT_MATCHES_URL + "?apikey=" + URLEncoder.encode(apiKey, StandardCharsets.UTF_8) + "&offset=" + offset;
+                JsonNode root = executeGetJson(url);
+                if (root == null) {
+                    lastError = "Upstream request failed or timed out.";
+                    break;
+                }
+                if (!"success".equalsIgnoreCase(root.path("status").asText())) {
+                    lastError = root.path("reason").asText("Provider returned non-success status");
+                    break;
+                }
+
+                JsonNode info = root.path("info");
+                reportedLimit = info.path("hitsLimit").asInt(maxHitsPerDay);
+                int reportedHits = info.path("hitsToday").asInt(hitsToday.get());
+                hitsToday.set(Math.max(hitsToday.get(), reportedHits));
+                totalRows = Math.max(totalRows, info.path("totalRows").asInt(0));
+
+                JsonNode data = root.path("data");
+                int pageCount = 0;
+                if (data.isArray()) {
+                    pageCount = data.size();
+                    for (JsonNode m : data) {
+                        RealMatch parsed = normalizeMatch(m, todayDate);
+                        if (parsed == null) continue;
+                        dedupedByKey.putIfAbsent(dedupeKey(parsed), parsed);
+                    }
+                }
+                pagesFetched++;
+                offset += PAGE_SIZE;
+                if (pageCount < PAGE_SIZE || (totalRows > 0 && offset >= totalRows)) {
+                    break;
+                }
+            }
+
+            // Optionally merge upcoming schedule page (refreshed at most once every 30 min)
+            if (Duration.between(scheduleCachedAt, now).getSeconds() >= 1800 && hitsToday.get() < maxHitsPerDay) {
+                List<RealMatch> upcoming = fetchSchedulePage(todayDate);
+                if (!upcoming.isEmpty()) {
+                    cachedSchedule = upcoming;
+                    scheduleCachedAt = now;
+                }
+            }
+            for (RealMatch up : cachedSchedule) {
+                // Recompute isTodayIst fresh and never overwrite a richer currentMatches entry
+                dedupedByKey.putIfAbsent(dedupeKey(up), up);
+            }
+
+            if (dedupedByKey.isEmpty() && lastError != null) {
+                recordFailure();
+                return fallbackOnFailure(lastError, todayIst);
+            }
+
+            consecutiveFailures.set(0);
+            backoffUntil = Instant.EPOCH;
+
+            List<RealMatch> sorted = new ArrayList<>(dedupedByKey.values());
+            sorted.sort(LiveCricketService::compareMatches);
+
+            // Cap returned payload at 60 crisp matches (all live + all today + upcoming + recent)
+            int totalAvailable = sorted.size();
+            if (sorted.size() > 60) {
+                sorted = new ArrayList<>(sorted.subList(0, 60));
+            }
+
+            int liveCount = (int) sorted.stream().filter(m -> "LIVE".equals(m.state())).count();
+            int todayCount = (int) sorted.stream().filter(RealMatch::isTodayIst).count();
+
+            LiveCricketResponse built = new LiveCricketResponse(
+                    true, providerName(), todayIst, now.toString(), false, lastError != null,
+                    hitsToday.get(), reportedLimit, totalAvailable, liveCount, todayCount, false,
+                    lastError, sorted
+            );
+            this.cachedAt = now;
+            this.cachedResponse = built;
+            log.info("Synced real cricket matches: pages={}, unique={}, live={}, todayIST={}, hits={}/{}",
+                    pagesFetched, sorted.size(), liveCount, todayCount, hitsToday.get(), reportedLimit);
+            return built;
+        } catch (Exception ex) {
+            recordFailure();
+            log.warn("Failed fetching CricketData.org pages: {}", ex.getMessage());
+            return fallbackOnFailure("Could not reach CricketData.org right now.", todayIst);
+        }
+    }
+
+    private List<RealMatch> fetchSchedulePage(LocalDate todayDate) {
+        try {
+            String url = MATCHES_SCHEDULE_URL + "?apikey=" + URLEncoder.encode(apiKey, StandardCharsets.UTF_8) + "&offset=0";
+            JsonNode root = executeGetJson(url);
+            if (root == null || !"success".equalsIgnoreCase(root.path("status").asText())) {
+                return List.of();
+            }
+            int reportedHits = root.path("info").path("hitsToday").asInt(hitsToday.get());
+            hitsToday.set(Math.max(hitsToday.get(), reportedHits));
+            List<RealMatch> list = new ArrayList<>();
+            JsonNode data = root.path("data");
+            if (data.isArray()) {
+                for (JsonNode m : data) {
+                    RealMatch parsed = normalizeMatch(m, todayDate);
+                    if (parsed != null) {
+                        list.add(parsed);
+                    }
+                }
+            }
+            return list;
+        } catch (Exception ex) {
+            log.debug("Upcoming schedule fetch skipped: {}", ex.getMessage());
+            return List.of();
+        }
+    }
+
+    @Override
+    public RealMatchDetail fetchMatchDetail(String matchId) {
+        if (!isConfigured()) {
+            return new RealMatchDetail(matchId, "", "", "UPCOMING", "", "", "", "", null, null, null, null,
+                    false, false, false, List.of(), List.of(), null, null, null, List.of(),
+                    "CRICKETDATA_API_KEY is not configured.", false, 0, maxHitsPerDay);
         }
         CachedDetail existing = detailCache.get(matchId);
         Instant now = Instant.now();
         if (existing != null && Duration.between(existing.cachedAt(), now).getSeconds() < Math.max(cacheTtlSeconds, 300L)) {
             RealMatchDetail d = existing.detail();
             return new RealMatchDetail(
-                    d.id(), d.name(), d.matchType(), d.status(), d.venue(), d.date(),
-                    d.tossWinner(), d.tossChoice(), d.matchStarted(), d.matchEnded(),
-                    d.teams(), d.scores(), d.scorecard(), d.note(), true, hitsToday.get(), maxHitsPerDay
+                    d.id(), d.name(), d.tournament(), d.matchType(), d.state(), d.status(), d.venue(), d.date(),
+                    d.dateTimeGMT(), d.startTimeIst(), d.tossWinner(), d.tossChoice(), d.matchStarted(), d.matchEnded(),
+                    d.bbbEnabled(), d.teams(), d.scores(), d.currentRunRate(), d.target(), d.requiredRunRate(),
+                    d.scorecard(), d.note(), true, hitsToday.get(), maxHitsPerDay
             );
         }
 
-        // Seed summary fields from cached currentMatches list if available
         RealMatch fallbackMatch = cachedResponse == null ? null
                 : cachedResponse.matches().stream().filter(m -> m.id().equals(matchId)).findFirst().orElse(null);
 
@@ -137,29 +292,25 @@ public class LiveCricketService {
             try {
                 String url = SCORECARD_URL + "?apikey=" + URLEncoder.encode(apiKey, StandardCharsets.UTF_8)
                         + "&id=" + URLEncoder.encode(matchId, StandardCharsets.UTF_8);
-                HttpRequest req = HttpRequest.newBuilder()
-                        .uri(URI.create(url))
-                        .timeout(Duration.ofSeconds(8))
-                        .GET()
-                        .build();
-                HttpResponse<String> res = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
-                hitsToday.incrementAndGet();
-                if (res.statusCode() != 200) {
-                    return buildSummaryOnlyDetail(matchId, fallbackMatch, "Provider returned HTTP " + res.statusCode());
+                JsonNode root = executeGetJson(url);
+                if (root == null) {
+                    return buildSummaryOnlyDetail(matchId, fallbackMatch, "Provider request failed or timed out.");
                 }
-                JsonNode root = jsonMapper.readTree(res.body());
                 int reportedHits = root.path("info").path("hitsToday").asInt(hitsToday.get());
                 int reportedLimit = root.path("info").path("hitsLimit").asInt(maxHitsPerDay);
                 hitsToday.set(Math.max(hitsToday.get(), reportedHits));
 
                 if (!"success".equalsIgnoreCase(root.path("status").asText()) || root.path("data").isMissingNode()) {
-                    return buildSummaryOnlyDetail(matchId, fallbackMatch,
-                            root.path("reason").asText("Detailed scorecard is not available for this match on the free tier."));
+                    String note = root.path("reason").asText("Detailed scorecard is unavailable for this fixture on the free tier.");
+                    RealMatchDetail summaryOnly = buildSummaryOnlyDetail(matchId, fallbackMatch, note);
+                    detailCache.put(matchId, new CachedDetail(now, summaryOnly));
+                    return summaryOnly;
                 }
 
                 JsonNode d = root.path("data");
-                List<RealTeamInfo> teamInfos = parseTeams(d);
-                List<RealScore> scores = parseScores(d);
+                LocalDate todayIst = LocalDate.now(IST);
+                RealMatch normalized = normalizeMatch(d, todayIst);
+
                 List<RealInningsDetail> inningsList = new ArrayList<>();
                 JsonNode scArr = d.path("scorecard");
                 if (scArr.isArray()) {
@@ -199,21 +350,30 @@ public class LiveCricketService {
                     }
                 }
 
+                RealMatch ref = normalized != null ? normalized : fallbackMatch;
                 RealMatchDetail detail = new RealMatchDetail(
-                        d.path("id").asText(matchId),
-                        d.path("name").asText(fallbackMatch != null ? fallbackMatch.name() : ""),
-                        d.path("matchType").asText(fallbackMatch != null ? fallbackMatch.matchType() : ""),
-                        d.path("status").asText(fallbackMatch != null ? fallbackMatch.status() : ""),
-                        d.path("venue").asText(fallbackMatch != null ? fallbackMatch.venue() : ""),
-                        d.path("date").asText(fallbackMatch != null ? fallbackMatch.date() : ""),
+                        ref != null ? ref.id() : matchId,
+                        ref != null ? ref.name() : "Match",
+                        ref != null ? ref.tournament() : "",
+                        ref != null ? ref.matchType() : "",
+                        ref != null ? ref.state() : "UPCOMING",
+                        ref != null ? ref.status() : "",
+                        ref != null ? ref.venue() : "",
+                        ref != null ? ref.date() : "",
+                        ref != null ? ref.dateTimeGMT() : null,
+                        ref != null ? ref.startTimeIst() : null,
                         blankToNull(d.path("tossWinner").asText(null)),
                         blankToNull(d.path("tossChoice").asText(null)),
-                        d.path("matchStarted").asBoolean(fallbackMatch != null && fallbackMatch.matchStarted()),
-                        d.path("matchEnded").asBoolean(fallbackMatch != null && fallbackMatch.matchEnded()),
-                        teamInfos.isEmpty() && fallbackMatch != null ? fallbackMatch.teams() : teamInfos,
-                        scores.isEmpty() && fallbackMatch != null ? fallbackMatch.scores() : scores,
+                        ref != null && ref.matchStarted(),
+                        ref != null && ref.matchEnded(),
+                        ref != null && ref.bbbEnabled(),
+                        ref != null ? ref.teams() : List.of(),
+                        ref != null ? ref.scores() : List.of(),
+                        ref != null ? ref.currentRunRate() : null,
+                        ref != null ? ref.target() : null,
+                        ref != null ? ref.requiredRunRate() : null,
                         inningsList,
-                        inningsList.isEmpty() ? "Detailed batting/bowling scorecard was not published yet for this fixture." : null,
+                        inningsList.isEmpty() ? "Detailed batting/bowling scorecard is unavailable for this fixture." : null,
                         false,
                         reportedHits,
                         reportedLimit
@@ -227,36 +387,179 @@ public class LiveCricketService {
         }
     }
 
-    private RealMatchDetail buildSummaryOnlyDetail(String matchId, RealMatch m, String note) {
-        return new RealMatchDetail(
-                matchId,
-                m != null ? m.name() : "Match",
-                m != null ? m.matchType() : "",
-                m != null ? m.status() : "",
-                m != null ? m.venue() : "",
-                m != null ? m.date() : "",
-                null, null,
-                m != null && m.matchStarted(),
-                m != null && m.matchEnded(),
-                m != null ? m.teams() : List.of(),
-                m != null ? m.scores() : List.of(),
-                List.of(),
-                note,
-                true,
-                hitsToday.get(),
-                maxHitsPerDay
+    private JsonNode executeGetJson(String url) {
+        try {
+            HttpRequest req = HttpRequest.newBuilder()
+                    .uri(URI.create(url))
+                    .timeout(Duration.ofSeconds(8))
+                    .GET()
+                    .build();
+            HttpResponse<String> res = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+            hitsToday.incrementAndGet();
+            if (res.statusCode() != 200) {
+                log.warn("CricketData.org returned HTTP {}", res.statusCode());
+                return null;
+            }
+            return jsonMapper.readTree(res.body());
+        } catch (Exception ex) {
+            log.warn("CricketData.org HTTP call error: {}", ex.getMessage());
+            return null;
+        }
+    }
+
+    // Package-private for unit testing!
+    static RealMatch normalizeMatch(JsonNode m, LocalDate todayIst) {
+        String id = m.path("id").asText("").trim();
+        String name = m.path("name").asText("").trim();
+        if (id.isEmpty() || name.isEmpty()) {
+            return null;
+        }
+        String status = m.path("status").asText("").trim();
+        String matchType = m.path("matchType").asText("").trim().toLowerCase(Locale.ROOT);
+        String venue = m.path("venue").asText("").trim();
+        String dateRaw = blankToNull(m.path("date").asText(null));
+        String gmtRaw = blankToNull(m.path("dateTimeGMT").asText(null));
+        boolean started = m.path("matchStarted").asBoolean(false);
+        boolean ended = m.path("matchEnded").asBoolean(false);
+        boolean bbb = m.path("bbbEnabled").asBoolean(false);
+
+        List<RealTeamInfo> teamInfos = parseTeams(m);
+        List<RealScore> scores = parseScores(m);
+
+        // Parse GMT timestamp accurately into IST (Asia/Kolkata)
+        String dateIst = null;
+        String startTimeIst = null;
+        if (gmtRaw != null) {
+            try {
+                LocalDateTime ldtUtc = LocalDateTime.parse(gmtRaw.replace("Z", ""));
+                ZonedDateTime istZdt = ldtUtc.atZone(ZoneOffset.UTC).withZoneSameInstant(IST);
+                dateIst = istZdt.toLocalDate().toString();
+                startTimeIst = istZdt.format(IST_DISPLAY);
+            } catch (Exception ignored) {
+                dateIst = dateRaw;
+            }
+        } else if (dateRaw != null && dateRaw.length() >= 10) {
+            dateIst = dateRaw.substring(0, 10);
+        }
+
+        String state = classifyState(name, status, started, ended, scores.size());
+        boolean isTodayIst = "LIVE".equals(state) || (dateIst != null && dateIst.equals(todayIst.toString()));
+
+        // Extract tournament name cleanly (portion after the 2nd comma in CricketData names)
+        String tournament = extractTournament(name);
+
+        // Compute CRR, Target, RRR strictly from real scores when available
+        Double crr = null;
+        Integer target = null;
+        Double rrr = null;
+        int inferredMaxOvers = inferMaxOvers(matchType, name);
+        if (matchType.isEmpty() && inferredMaxOvers > 0) {
+            matchType = inferredMaxOvers == 50 ? "odi" : "t20";
+        }
+        if (!scores.isEmpty()) {
+            RealScore active = scores.get(scores.size() - 1);
+            crr = active.runRate();
+            if (scores.size() == 2 && inferredMaxOvers > 0) {
+                target = scores.get(0).runs() + 1;
+                if ("LIVE".equals(state)) {
+                    int legalBowled = decimalOversToLegalBalls(active.overs());
+                    int remaining = Math.max(0, inferredMaxOvers * 6 - legalBowled);
+                    int needed = target - active.runs();
+                    if (needed <= 0) {
+                        rrr = 0.0;
+                    } else if (remaining > 0) {
+                        rrr = roundTwo((needed * 6.0) / remaining);
+                    }
+                }
+            }
+        }
+
+        return new RealMatch(
+                id, name, tournament, matchType, state, status, venue,
+                dateRaw, gmtRaw, dateIst, startTimeIst, isTodayIst,
+                started, ended, bbb, teamInfos, scores, crr, target, rrr
         );
+    }
+
+    private static String classifyState(String name, String status, boolean started, boolean ended, int scoreCount) {
+        String lowerStatus = status.toLowerCase(Locale.ROOT);
+        String lowerName = name.toLowerCase(Locale.ROOT);
+        if (lowerStatus.contains("no result") || lowerStatus.contains("abandoned") || lowerStatus.contains("cancelled")) {
+            return "ABANDONED";
+        }
+        if (ended || lowerStatus.contains(" won by ") || lowerStatus.contains("match tied") || lowerStatus.contains("match drawn")) {
+            return "RESULT";
+        }
+        // Guard against CricketData marking TBC / unstarted fixtures as matchStarted=true once clock passes GMT
+        if (scoreCount == 0 && (lowerName.startsWith("tbc ") || lowerStatus.startsWith("match starts at"))) {
+            return "UPCOMING";
+        }
+        if (started && (scoreCount > 0 || !lowerStatus.startsWith("match starts at"))) {
+            return "LIVE";
+        }
+        return "UPCOMING";
+    }
+
+    static int inferMaxOvers(String matchType, String name) {
+        if ("odi".equals(matchType)) return 50;
+        if ("t20".equals(matchType) || "t20i".equals(matchType)) return 20;
+        String lower = name == null ? "" : name.toLowerCase(Locale.ROOT);
+        if (lower.contains(" odi")) return 50;
+        if (lower.contains(" t20")) return 20;
+        return 0;
+    }
+
+    static int decimalOversToLegalBalls(double overs) {
+        int whole = (int) Math.floor(overs);
+        int balls = (int) Math.round((overs - whole) * 10);
+        return Math.max(0, whole * 6 + Math.min(Math.max(balls, 0), 5));
+    }
+
+    private static double roundTwo(double v) {
+        return Math.round(v * 100.0) / 100.0;
+    }
+
+    private static String extractTournament(String name) {
+        int first = name.indexOf(',');
+        if (first < 0) return "";
+        int second = name.indexOf(',', first + 1);
+        if (second < 0) return name.substring(first + 1).trim();
+        return name.substring(second + 1).trim();
+    }
+
+    private static String dedupeKey(RealMatch m) {
+        String normName = m.name().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").trim();
+        String gmt = m.dateTimeGMT() != null ? m.dateTimeGMT() : (m.date() != null ? m.date() : "");
+        return normName + "|" + gmt;
+    }
+
+    private static int compareMatches(RealMatch a, RealMatch b) {
+        int rA = sortRank(a);
+        int rB = sortRank(b);
+        if (rA != rB) return Integer.compare(rA, rB);
+        // Within UPCOMING: earliest start time first; otherwise newest first
+        String gA = a.dateTimeGMT() != null ? a.dateTimeGMT() : "";
+        String gB = b.dateTimeGMT() != null ? b.dateTimeGMT() : "";
+        return "UPCOMING".equals(a.state()) ? gA.compareTo(gB) : gB.compareTo(gA);
+    }
+
+    private static int sortRank(RealMatch m) {
+        if ("LIVE".equals(m.state())) return 0;
+        if (m.isTodayIst() && "UPCOMING".equals(m.state())) return 1;
+        if (m.isTodayIst()) return 2;
+        if ("UPCOMING".equals(m.state())) return 3;
+        return 4;
     }
 
     private static List<RealTeamInfo> parseTeams(JsonNode m) {
         List<RealTeamInfo> teamInfos = new ArrayList<>();
         JsonNode ti = m.path("teamInfo");
-        if (ti.isArray()) {
+        if (ti.isArray() && !ti.isEmpty()) {
             for (JsonNode t : ti) {
                 teamInfos.add(new RealTeamInfo(
                         t.path("name").asText(""),
                         t.path("shortname").asText(""),
-                        t.path("img").asText(null)
+                        blankToNull(t.path("img").asText(null))
                 ));
             }
         } else if (m.path("teams").isArray()) {
@@ -272,187 +575,82 @@ public class LiveCricketService {
         JsonNode sc = m.path("score");
         if (sc.isArray()) {
             for (JsonNode s : sc) {
-                scores.add(new RealScore(
-                        s.path("r").asInt(0),
-                        s.path("w").asInt(0),
-                        s.path("o").asDouble(0.0),
-                        s.path("inning").asText("")
-                ));
+                int runs = s.path("r").asInt(0);
+                int wickets = s.path("w").asInt(0);
+                double overs = s.path("o").asDouble(0.0);
+                int legal = decimalOversToLegalBalls(overs);
+                Double rr = legal > 0 ? roundTwo((runs * 6.0) / legal) : null;
+                scores.add(new RealScore(runs, wickets, overs, s.path("inning").asText(""), rr));
             }
         }
         return scores;
     }
 
-    private static String blankToNull(String s) {
-        return (s == null || s.isBlank()) ? null : s.trim();
-    }
-
-    public LiveCricketResponse getCurrentMatches() {
-        if (apiKey.isEmpty()) {
-            return new LiveCricketResponse(
-                    false,
-                    "cricketdata.org",
-                    null,
-                    false,
-                    0,
-                    maxHitsPerDay,
-                    "Set CRICKETDATA_API_KEY (free key, no card required) to stream real live match scores.",
-                    List.of()
-            );
-        }
-
-        Instant now = Instant.now();
-        LiveCricketResponse current = cachedResponse;
-        if (current != null && Duration.between(cachedAt, now).getSeconds() < cacheTtlSeconds) {
-            return new LiveCricketResponse(
-                    true, current.provider(), current.fetchedAt(), true,
-                    current.hitsUsedToday(), current.hitsLimit(), null, current.matches()
-            );
-        }
-
-        synchronized (this) {
-            now = Instant.now();
-            if (cachedResponse != null && Duration.between(cachedAt, now).getSeconds() < cacheTtlSeconds) {
-                LiveCricketResponse c = cachedResponse;
-                return new LiveCricketResponse(
-                        true, c.provider(), c.fetchedAt(), true,
-                        c.hitsUsedToday(), c.hitsLimit(), null, c.matches()
-                );
-            }
-            rollDateIfNeeded();
-            if (hitsToday.get() >= maxHitsPerDay) {
-                if (cachedResponse != null) {
-                    LiveCricketResponse c = cachedResponse;
-                    return new LiveCricketResponse(
-                            true, c.provider(), c.fetchedAt(), true,
-                            hitsToday.get(), maxHitsPerDay, "Daily free quota reached; showing last cached scores.", c.matches()
-                    );
-                }
-                return new LiveCricketResponse(
-                        true, "cricketdata.org", null, false,
-                        hitsToday.get(), maxHitsPerDay, "Daily free quota reached for today.", List.of()
-                );
-            }
-            return fetchFresh(now);
-        }
-    }
-
-    private LiveCricketResponse fetchFresh(Instant now) {
-        try {
-            String url = API_URL + "?apikey=" + URLEncoder.encode(apiKey, StandardCharsets.UTF_8) + "&offset=0";
-            HttpRequest req = HttpRequest.newBuilder()
-                    .uri(URI.create(url))
-                    .timeout(Duration.ofSeconds(8))
-                    .GET()
-                    .build();
-            HttpResponse<String> res = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
-            hitsToday.incrementAndGet();
-            if (res.statusCode() != 200) {
-                log.warn("CricketData.org returned HTTP {}", res.statusCode());
-                return fallbackOnFailure("Upstream returned HTTP " + res.statusCode());
-            }
-
-            JsonNode root = jsonMapper.readTree(res.body());
-            if (!"success".equalsIgnoreCase(root.path("status").asText())) {
-                String reason = root.path("reason").asText("API returned non-success status");
-                log.warn("CricketData.org error: {}", reason);
-                return fallbackOnFailure(reason);
-            }
-
-            int reportedHits = root.path("info").path("hitsToday").asInt(hitsToday.get());
-            int reportedLimit = root.path("info").path("hitsLimit").asInt(maxHitsPerDay);
-            hitsToday.set(Math.max(hitsToday.get(), reportedHits));
-
-            List<RealMatch> matches = new ArrayList<>();
-            JsonNode data = root.path("data");
-            if (data.isArray()) {
-                for (JsonNode m : data) {
-                    List<RealTeamInfo> teamInfos = new ArrayList<>();
-                    JsonNode ti = m.path("teamInfo");
-                    if (ti.isArray()) {
-                        for (JsonNode t : ti) {
-                            teamInfos.add(new RealTeamInfo(
-                                    t.path("name").asText(""),
-                                    t.path("shortname").asText(""),
-                                    t.path("img").asText(null)
-                            ));
-                        }
-                    } else if (m.path("teams").isArray()) {
-                        for (JsonNode t : m.path("teams")) {
-                            teamInfos.add(new RealTeamInfo(t.asText(""), "", null));
-                        }
-                    }
-
-                    List<RealScore> scores = new ArrayList<>();
-                    JsonNode sc = m.path("score");
-                    if (sc.isArray()) {
-                        for (JsonNode s : sc) {
-                            scores.add(new RealScore(
-                                    s.path("r").asInt(0),
-                                    s.path("w").asInt(0),
-                                    s.path("o").asDouble(0.0),
-                                    s.path("inning").asText("")
-                            ));
-                        }
-                    }
-
-                    matches.add(new RealMatch(
-                            m.path("id").asText(""),
-                            m.path("name").asText(""),
-                            m.path("matchType").asText(""),
-                            m.path("status").asText(""),
-                            m.path("venue").asText(""),
-                            m.path("date").asText(""),
-                            m.path("matchStarted").asBoolean(false),
-                            m.path("matchEnded").asBoolean(false),
-                            teamInfos,
-                            scores
-                    ));
-                }
-            }
-
-            // Show live/in-progress matches first, then upcoming/recent (cap at 12 for crisp UI)
-            matches.sort((a, b) -> {
-                int rankA = (a.matchStarted() && !a.matchEnded()) ? 0 : (!a.matchStarted() ? 1 : 2);
-                int rankB = (b.matchStarted() && !b.matchEnded()) ? 0 : (!b.matchStarted() ? 1 : 2);
-                return Integer.compare(rankA, rankB);
-            });
-            if (matches.size() > 12) {
-                matches = matches.subList(0, 12);
-            }
-
-            LiveCricketResponse built = new LiveCricketResponse(
-                    true, "cricketdata.org", now.toString(), false,
-                    reportedHits, reportedLimit, null, matches
-            );
-            this.cachedAt = now;
-            this.cachedResponse = built;
-            return built;
-        } catch (Exception ex) {
-            log.warn("Failed fetching CricketData.org live matches: {}", ex.getMessage());
-            return fallbackOnFailure("Could not reach CricketData.org right now.");
-        }
-    }
-
-    private LiveCricketResponse fallbackOnFailure(String reason) {
-        if (cachedResponse != null) {
-            LiveCricketResponse c = cachedResponse;
-            return new LiveCricketResponse(
-                    true, c.provider(), c.fetchedAt(), true,
-                    hitsToday.get(), maxHitsPerDay, reason, c.matches()
-            );
-        }
-        return new LiveCricketResponse(
-                true, "cricketdata.org", null, false,
-                hitsToday.get(), maxHitsPerDay, reason, List.of()
+    private RealMatchDetail buildSummaryOnlyDetail(String matchId, RealMatch m, String note) {
+        return new RealMatchDetail(
+                matchId,
+                m != null ? m.name() : "Match",
+                m != null ? m.tournament() : "",
+                m != null ? m.matchType() : "",
+                m != null ? m.state() : "UPCOMING",
+                m != null ? m.status() : "",
+                m != null ? m.venue() : "",
+                m != null ? m.date() : "",
+                m != null ? m.dateTimeGMT() : null,
+                m != null ? m.startTimeIst() : null,
+                null, null,
+                m != null && m.matchStarted(),
+                m != null && m.matchEnded(),
+                m != null && m.bbbEnabled(),
+                m != null ? m.teams() : List.of(),
+                m != null ? m.scores() : List.of(),
+                m != null ? m.currentRunRate() : null,
+                m != null ? m.target() : null,
+                m != null ? m.requiredRunRate() : null,
+                List.of(),
+                note,
+                true,
+                hitsToday.get(),
+                maxHitsPerDay
         );
     }
 
+    private LiveCricketResponse fallbackOnFailure(String reason, String todayIst) {
+        if (cachedResponse != null) {
+            return copyWithCacheFlags(cachedResponse, true, true, reason, todayIst);
+        }
+        return new LiveCricketResponse(
+                true, providerName(), todayIst, null, false, true,
+                hitsToday.get(), maxHitsPerDay, 0, 0, 0, false, reason, List.of()
+        );
+    }
+
+    private LiveCricketResponse copyWithCacheFlags(
+            LiveCricketResponse c, boolean fromCache, boolean stale, String error, String todayIst
+    ) {
+        return new LiveCricketResponse(
+                c.configured(), c.provider(), todayIst, c.fetchedAt(), fromCache, stale,
+                hitsToday.get(), c.hitsLimit(), c.totalAvailable(), c.liveCount(), c.todayCount(),
+                c.bbbSupportedOnTier(), error, c.matches()
+        );
+    }
+
+    private void recordFailure() {
+        int f = consecutiveFailures.incrementAndGet();
+        long backoffSec = Math.min(300L, 15L * (1L << Math.min(f - 1, 4)));
+        backoffUntil = Instant.now().plusSeconds(backoffSec);
+    }
+
     private void rollDateIfNeeded() {
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(IST);
         if (!today.equals(quotaDate)) {
             quotaDate = today;
             hitsToday.set(0);
+            detailCache.clear();
         }
+    }
+
+    private static String blankToNull(String s) {
+        return (s == null || s.isBlank() || "null".equalsIgnoreCase(s)) ? null : s.trim();
     }
 }

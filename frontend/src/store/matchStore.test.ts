@@ -61,4 +61,11 @@ describe('useMatchStore', () => {
     store.ingestBall(makeBall(3, { runsBat: 0, wicketType: 'bowled', playerOut: 'Arjun Deshmukh' }));
     expect(useMatchStore.getState().announcement).toContain('Wicket!');
   });
+
+  it('ignores historical replay ball age when measuring live latency', () => {
+    const store = useMatchStore.getState();
+    const oldTs = new Date(Date.now() - 120_000).toISOString();
+    store.ingestBall(makeBall(10, { createdAt: oldTs }));
+    expect(useMatchStore.getState().latencyMs).toBeNull();
+  });
 });

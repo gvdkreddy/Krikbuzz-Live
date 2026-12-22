@@ -192,14 +192,22 @@ public class MatchFactsService {
                     facts.put("message", "No deliveries have been bowled in this innings yet.");
                 } else {
                     InningsCard finalActive = active;
-                    OverSummary os = classification.overNo() != null
-                            ? finalActive.overSummaries().stream()
-                                    .filter(o -> o.overNo() == classification.overNo())
-                                    .findFirst()
-                                    .orElse(null)
-                            : finalActive.overSummaries().get(finalActive.overSummaries().size() - 1);
+                    Integer requestedOver = classification.overNo();
+                    OverSummary os;
+                    if (requestedOver != null && requestedOver == -1) {
+                        // Sentinel for "previous over" / "last over"
+                        int size = finalActive.overSummaries().size();
+                        os = size >= 2 ? finalActive.overSummaries().get(size - 2) : finalActive.overSummaries().get(size - 1);
+                    } else if (requestedOver != null) {
+                        os = finalActive.overSummaries().stream()
+                                .filter(o -> o.overNo() == requestedOver)
+                                .findFirst()
+                                .orElse(null);
+                    } else {
+                        os = finalActive.overSummaries().get(finalActive.overSummaries().size() - 1);
+                    }
                     if (os == null) {
-                        facts.put("message", "Over " + classification.overNo() + " has not been bowled yet.");
+                        facts.put("message", "Over " + requestedOver + " has not been bowled yet.");
                     } else {
                         facts.put("overNo", os.overNo());
                         facts.put("bowler", os.bowler());

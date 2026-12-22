@@ -132,7 +132,10 @@ public class AskController {
         for (InningsSummaryEntity e : list) {
             List<String> highlights;
             try {
-                highlights = jsonMapper.readValue(e.getHighlightsJson(), List.class);
+                highlights = jsonMapper.readValue(
+                        e.getHighlightsJson(),
+                        new tools.jackson.core.type.TypeReference<List<String>>() {}
+                );
             } catch (Exception ex) {
                 highlights = List.of();
             }

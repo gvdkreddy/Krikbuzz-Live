@@ -49,5 +49,8 @@ class AiGuardsTest {
                 AiGuards.ruleBasedIntent("Who is the top scorer?", names).intent());
         assertEquals(AiService.AskIntent.SCORE,
                 AiGuards.ruleBasedIntent("What is the current score?", names).intent());
+        var prev = AiGuards.ruleBasedIntent("What happened in the previous over?", names);
+        assertEquals(AiService.AskIntent.OVER_SUMMARY, prev.intent());
+        assertEquals(-1, prev.overNo());
     }
 }

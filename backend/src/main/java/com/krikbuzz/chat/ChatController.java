@@ -3,6 +3,8 @@ package com.krikbuzz.chat;
 import com.krikbuzz.auth.UserPrincipal;
 import com.krikbuzz.chat.ChatDtos.*;
 import com.krikbuzz.common.ErrorResponse;
+import com.krikbuzz.common.SlidingWindowRateLimiter;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -16,9 +18,11 @@ import java.util.Map;
 @RequestMapping("/api/matches/{id}")
 public class ChatController {
     private final ChatService chatService;
+    private final SlidingWindowRateLimiter rateLimiter;
 
-    public ChatController(ChatService chatService) {
+    public ChatController(ChatService chatService, SlidingWindowRateLimiter rateLimiter) {
         this.chatService = chatService;
+        this.rateLimiter = rateLimiter;
     }
 
     @GetMapping("/chat")
@@ -56,10 +60,23 @@ public class ChatController {
     }
 
     @PostMapping("/reactions")
-    public ResponseEntity<Map<String, Object>> react(
+    public ResponseEntity<?> react(
             @PathVariable String id,
-            @Valid @RequestBody ReactionRequest request
+            @Valid @RequestBody ReactionRequest request,
+            HttpServletRequest http
     ) {
+        String ip = http.getHeader("X-Forwarded-For");
+        if (ip != null && !ip.isBlank()) {
+            ip = ip.split(",")[0].trim();
+        } else {
+            ip = http.getRemoteAddr();
+        }
+        var limit = rateLimiter.tryAcquire("react:" + id + ":" + ip, 15, 10);
+        if (!limit.allowed()) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .header(HttpHeaders.RETRY_AFTER, String.valueOf(limit.retryAfterSeconds()))
+                    .body(ErrorResponse.of("RATE_LIMITED", "Too many reactions — slow down slightly."));
+        }
         chatService.sendReaction(id, request.emoji());
         return ResponseEntity.ok(Map.of("ok", true));
     }

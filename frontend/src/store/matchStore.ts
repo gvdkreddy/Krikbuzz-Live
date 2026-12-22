@@ -4,6 +4,7 @@ import type {
   ChatMessageView,
   InningsSummaryView,
   LeaderboardResponse,
+  LiveCricketResponse,
   TargetWindow,
   UserView,
 } from '../types/api';
@@ -43,6 +44,7 @@ interface MatchState {
   chatMessages: ChatMessageView[];
   leaderboard: LeaderboardResponse | null;
   predictionWindow: TargetWindow | null;
+  realMatches: LiveCricketResponse | null;
   summaries: InningsSummaryView[];
   announcement: string;
   flashEvent: FlashEvent | null;
@@ -67,6 +69,7 @@ interface MatchState {
   removeChat: (messageId: number) => void;
   setLeaderboard: (lb: LeaderboardResponse) => void;
   setPredictionWindow: (w: TargetWindow) => void;
+  setRealMatches: (rm: LiveCricketResponse) => void;
   addSummary: (s: InningsSummaryView) => void;
   setSummaries: (list: InningsSummaryView[]) => void;
   addReaction: (emoji: string) => void;
@@ -130,6 +133,7 @@ export const useMatchStore = create<MatchState>((set, get) => ({
   chatMessages: [],
   leaderboard: null,
   predictionWindow: null,
+  realMatches: null,
   summaries: [],
   announcement: '',
   flashEvent: null,
@@ -177,6 +181,7 @@ export const useMatchStore = create<MatchState>((set, get) => ({
   resetMatchData: () =>
     set({
       lastSeq: 0,
+      latencyMs: null,
       balls: [],
       commentaryBySeq: {},
       chatMessages: [],
@@ -194,7 +199,9 @@ export const useMatchStore = create<MatchState>((set, get) => ({
     }
     const now = Date.now();
     const ballTs = Date.parse(ball.createdAt);
-    const measured = Number.isFinite(ballTs) ? Math.max(1, Math.min(5000, now - ballTs)) : null;
+    const rawDiff = Number.isFinite(ballTs) ? now - ballTs : null;
+    // Only record network delivery latency for fresh live balls (ignore historical replay age)
+    const measured = rawDiff !== null && rawDiff >= 0 && rawDiff < 5000 ? Math.max(1, rawDiff) : null;
 
     const merged = [...state.balls.filter((b) => b.seq !== ball.seq), ball]
       .sort((a, b) => a.seq - b.seq);
@@ -263,6 +270,7 @@ export const useMatchStore = create<MatchState>((set, get) => ({
 
   setLeaderboard: (leaderboard) => set({ leaderboard }),
   setPredictionWindow: (predictionWindow) => set({ predictionWindow }),
+  setRealMatches: (realMatches) => set({ realMatches }),
 
   addSummary: (summary) =>
     set((state) => {

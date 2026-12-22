@@ -80,6 +80,8 @@ public class RedisMatchEventBus implements MatchEventBus, MessageListener {
                 }
             }
             hub.broadcastBall(matchId, ballSeq, payloadJson);
+        } else if ("*".equals(matchId)) {
+            hub.broadcastToAllRooms(payloadJson);
         } else {
             hub.broadcastEvent(matchId, payloadJson);
         }

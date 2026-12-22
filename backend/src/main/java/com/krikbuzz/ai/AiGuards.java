@@ -230,7 +230,10 @@ public final class AiGuards {
         if (q.contains("boundar") || q.contains("sixes") || q.contains("fours") || q.contains("how many 4") || q.contains("how many 6")) {
             return new IntentClassification(AskIntent.BOUNDARIES, matchedPlayers.isEmpty() ? null : matchedPlayers.get(0), null, null, null, null);
         }
-        if (overNo != null || q.contains("last over") || q.contains("this over")) {
+        if (q.contains("previous over") || q.contains("last over")) {
+            return new IntentClassification(AskIntent.OVER_SUMMARY, null, null, -1, null, null);
+        }
+        if (overNo != null || q.contains("this over") || q.contains("current over")) {
             return new IntentClassification(AskIntent.OVER_SUMMARY, null, null, overNo, null, null);
         }
         if (!matchedPlayers.isEmpty()) {

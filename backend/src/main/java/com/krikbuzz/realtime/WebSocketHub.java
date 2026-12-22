@@ -67,7 +67,7 @@ public class WebSocketHub {
                 properties.websocket().sendBufferSizeLimitBytes(),
                 ConcurrentWebSocketSessionDecorator.OverflowStrategy.TERMINATE
         );
-        ManagedSession managed = new ManagedSession(rawSession.getId(), matchId, decorated);
+        ManagedSession managed = new ManagedSession(rawSession.getId(), matchId, rawSession, decorated);
 
         // Step 1: Register in BUFFERING mode so live broadcasts arriving during DB read are captured.
         rooms.computeIfAbsent(matchId, k -> new ConcurrentHashMap<>()).put(managed.id, managed);
@@ -77,7 +77,8 @@ public class WebSocketHub {
             // Step 2: Load all committed balls with seq > since from DB.
             List<BallMessage> replayBalls = dbReplayLoader.apply(since);
 
-            // Step 3: Send replay balls in ascending order and track lastSeqSent.
+            // Step 3: Send replay balls in ascending order directly on the synchronized raw socket
+            // so large historical replays (?since=0) never overflow the live client's bounded buffer.
             for (BallMessage ball : replayBalls) {
                 String json = jsonMapper.writeValueAsString(ball);
                 managed.sendReplayBall(ball.seq(), json);
@@ -138,6 +139,19 @@ public class WebSocketHub {
             if (!session.deliverControl(message)) {
                 removeSession(matchId, session.id);
                 closeQuietly(session.socket, CloseStatus.SESSION_NOT_RELIABLE);
+            }
+        }
+    }
+
+    public void broadcastToAllRooms(String preSerializedJson) {
+        TextMessage message = new TextMessage(preSerializedJson);
+        for (Map.Entry<String, ConcurrentHashMap<String, ManagedSession>> entry : rooms.entrySet()) {
+            String matchId = entry.getKey();
+            for (ManagedSession session : entry.getValue().values()) {
+                if (!session.deliverControl(message)) {
+                    removeSession(matchId, session.id);
+                    closeQuietly(session.socket, CloseStatus.SESSION_NOT_RELIABLE);
+                }
             }
         }
     }
@@ -216,6 +230,7 @@ public class WebSocketHub {
     public static final class ManagedSession {
         final String id;
         final String matchId;
+        final WebSocketSession rawSocket;
         final WebSocketSession socket;
 
         private boolean live = false;
@@ -223,9 +238,10 @@ public class WebSocketHub {
         private final TreeMap<Long, TextMessage> bufferedBalls = new TreeMap<>();
         private final ArrayDeque<TextMessage> bufferedEvents = new ArrayDeque<>();
 
-        ManagedSession(String id, String matchId, WebSocketSession socket) {
+        ManagedSession(String id, String matchId, WebSocketSession rawSocket, WebSocketSession socket) {
             this.id = id;
             this.matchId = matchId;
+            this.rawSocket = rawSocket;
             this.socket = socket;
         }
 
@@ -233,20 +249,29 @@ public class WebSocketHub {
             if (seq <= lastSeqSent) {
                 return;
             }
-            socket.sendMessage(new TextMessage(json));
+            if (!rawSocket.isOpen()) {
+                throw new IOException("WebSocket closed during replay");
+            }
+            rawSocket.sendMessage(new TextMessage(json));
             lastSeqSent = seq;
         }
 
         synchronized void flushBufferAndGoLive() throws IOException {
             for (Map.Entry<Long, TextMessage> entry : bufferedBalls.entrySet()) {
                 if (entry.getKey() > lastSeqSent) {
-                    socket.sendMessage(entry.getValue());
+                    if (!rawSocket.isOpen()) {
+                        throw new IOException("WebSocket closed during replay buffer flush");
+                    }
+                    rawSocket.sendMessage(entry.getValue());
                     lastSeqSent = entry.getKey();
                 }
             }
             bufferedBalls.clear();
             while (!bufferedEvents.isEmpty()) {
-                socket.sendMessage(bufferedEvents.pollFirst());
+                if (!rawSocket.isOpen()) {
+                    throw new IOException("WebSocket closed during event buffer flush");
+                }
+                rawSocket.sendMessage(bufferedEvents.pollFirst());
             }
             live = true;
         }
