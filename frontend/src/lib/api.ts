@@ -11,6 +11,7 @@ import type {
   PredictionBucket,
   PredictionView,
   RealMatchDetail,
+  RealSnapshotRow,
   TargetWindow,
 } from '../types/api';
 
@@ -82,6 +83,11 @@ export const api = {
 
   getLiveCricketDetail: (matchId: string) =>
     request<RealMatchDetail>(`/api/live-cricket/${encodeURIComponent(matchId)}`),
+
+  getLiveCricketSnapshots: (matchId: string, since = 0) =>
+    request<{ matchId: string; snapshots: RealSnapshotRow[] }>(
+      `/api/live-cricket/${encodeURIComponent(matchId)}/snapshots?since=${since}`
+    ),
 
   getBalls: (matchId: string, since = 0) =>
     request<{ balls: BallMessage[] }>(`/api/matches/${encodeURIComponent(matchId)}/balls?since=${since}`),

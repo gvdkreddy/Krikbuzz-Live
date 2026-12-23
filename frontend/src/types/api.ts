@@ -325,22 +325,33 @@ export interface RealBowlingRow {
   maidens: number;
   runs: number;
   wickets: number;
+  wides: number;
+  noBalls: number;
   economy: number;
 }
 
 export interface RealInningsDetail {
   inning: string;
+  totalRuns: number | null;
+  totalWickets: number | null;
+  totalOvers: number | null;
+  derivedExtras: number | null;
+  wides: number;
+  noBalls: number;
   batting: RealBattingRow[];
   bowling: RealBowlingRow[];
 }
 
 export interface RealMatchDetail {
   id: string;
+  internalMatchId: string;
   name: string;
   tournament: string;
   matchType: string;
   state: 'LIVE' | 'UPCOMING' | 'RESULT' | 'ABANDONED';
+  freshness: 'LIVE' | 'DELAYED' | 'STALE' | 'COMPLETED' | 'UPCOMING' | 'UNAVAILABLE';
   status: string;
+  matchWinner: string | null;
   venue: string;
   date: string | null;
   dateTimeGMT: string | null;
@@ -357,7 +368,20 @@ export interface RealMatchDetail {
   requiredRunRate: number | null;
   scorecard: RealInningsDetail[];
   note: string | null;
+  fetchedAt: string | null;
   fromCache: boolean;
   hitsUsedToday: number;
   hitsLimit: number;
+}
+
+export interface RealSnapshotRow {
+  match_id: string;
+  seq: number;
+  state: string;
+  status_text: string | null;
+  scores_json: string;
+  current_rr: number | null;
+  target: number | null;
+  required_rr: number | null;
+  fetched_at: string;
 }

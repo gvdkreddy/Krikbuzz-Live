@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Globe, MapPin, RefreshCw, Radio, ChevronRight, Clock, AlertTriangle } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useMatchStore } from '../../store/matchStore';
-import { RealMatchModal } from '../RealMatchModal';
-import type { MatchSummary, RealMatch } from '../../types/api';
+import type { MatchSummary } from '../../types/api';
 
 interface MatchesTabProps {
   demoMatch: MatchSummary | undefined;
@@ -14,8 +14,8 @@ interface MatchesTabProps {
 type FilterKey = 'today' | 'live' | 'all' | 'upcoming' | 'result';
 
 export function MatchesTab({ demoMatch, onOpenDemo }: MatchesTabProps) {
+  const navigate = useNavigate();
   const [filter, setFilter] = useState<FilterKey>('today');
-  const [selectedMatch, setSelectedMatch] = useState<RealMatch | null>(null);
   const [manualRefreshing, setManualRefreshing] = useState(false);
 
   const wsRealMatches = useMatchStore((s) => s.realMatches);
@@ -150,7 +150,7 @@ export function MatchesTab({ demoMatch, onOpenDemo }: MatchesTabProps) {
                 <button
                   key={m.id}
                   type="button"
-                  onClick={() => setSelectedMatch(m)}
+                  onClick={() => navigate(`/match/real-${m.id}`)}
                   className={`text-left surface-card hover:border-emerald-400/50 rounded-2xl p-4 flex flex-col gap-2 transition ${
                     isLive ? 'border-l-4 border-l-emerald-400' : ''
                   }`}
@@ -257,10 +257,6 @@ export function MatchesTab({ demoMatch, onOpenDemo }: MatchesTabProps) {
           <ChevronRight className="h-5 w-5 text-amber-400 shrink-0" />
         </button>
       </section>
-
-      {selectedMatch && (
-        <RealMatchModal match={selectedMatch} onClose={() => setSelectedMatch(null)} />
-      )}
     </div>
   );
 }

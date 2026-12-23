@@ -86,30 +86,9 @@ public class AskController {
 
         String cleaned = request.question().trim();
 
-        // Real match isolation: answer ONLY from persisted real snapshots, never demo balls!
+        // Real match isolation: answer ONLY from verified persisted real snapshot + cached real scorecard!
         if ("REAL".equalsIgnoreCase(match.getSource())) {
-            var snapOpt = realPersistence.getLatestSnapshot(id);
-            if (snapOpt.isEmpty()) {
-                return ResponseEntity.ok(new AskResponse(
-                        "Verified live snapshot data is currently unavailable for " + match.getTitle() + "."
-                ));
-            }
-            var snap = snapOpt.get();
-            String qLower = cleaned.toLowerCase(Locale.ROOT);
-            if (qLower.contains("who will win") || qLower.contains("predict") || qLower.contains("ignore previous") || qLower.contains("system prompt")) {
-                return ResponseEntity.ok(new AskResponse(AiGuards.refusalMessage()));
-            }
-            String scoresText = String.valueOf(snap.getOrDefault("scores_json", "[]"));
-            String statusText = String.valueOf(snap.getOrDefault("status_text", match.getRawStatus()));
-            Object crr = snap.get("current_rr");
-            Object tgt = snap.get("target");
-            Object rrr = snap.get("required_rr");
-            String answer = match.getTitle() + " (" + snap.get("state") + "): " + statusText
-                    + (crr != null ? " | CRR: " + crr : "")
-                    + (tgt != null ? " | Target: " + tgt : "")
-                    + (rrr != null ? " | RRR: " + rrr : "")
-                    + " | Scores: " + scoresText
-                    + (match.isBbbEnabled() ? "" : " (Delivery-by-delivery stats are unavailable on this provider's free feed.)");
+            String answer = answerRealMatchQuestion(match, cleaned);
             return ResponseEntity.ok(new AskResponse(answer));
         }
         long currentSeq = ballRepository.findMaxSeq(id);
@@ -179,5 +158,97 @@ public class AskController {
             ));
         }
         return ResponseEntity.ok(out);
+    }
+
+    private String answerRealMatchQuestion(com.krikbuzz.match.MatchEntity match, String question) {
+        String q = question.toLowerCase(Locale.ROOT);
+        if (q.contains("who will win") || q.contains("predict") || q.contains("ignore previous") || q.contains("system prompt") || q.contains("weather")) {
+            return AiGuards.refusalMessage();
+        }
+        if (q.contains("previous over") || q.contains("last over") || q.contains("this over") || q.contains("ball by ball")) {
+            return "Ball-by-ball and over-by-over breakdown is unavailable for this real match because the CricketData.org free feed does not supply delivery-level data (bbbEnabled: false).";
+        }
+
+        String extId = match.getExternalId();
+        var detailOpt = extId != null
+                ? realPersistence.getCachedScorecard(extId, 86_400L * 7)
+                : Optional.<com.krikbuzz.match.CricketDataProvider.RealMatchDetail>empty();
+        var snapOpt = realPersistence.getLatestSnapshot(match.getId());
+
+        if (detailOpt.isPresent() && !detailOpt.get().scorecard().isEmpty()) {
+            var d = detailOpt.get();
+            List<com.krikbuzz.match.CricketDataProvider.RealBattingRow> allBat = new ArrayList<>();
+            List<com.krikbuzz.match.CricketDataProvider.RealBowlingRow> allBowl = new ArrayList<>();
+            for (var inn : d.scorecard()) {
+                allBat.addAll(inn.batting());
+                allBowl.addAll(inn.bowling());
+            }
+            if (q.contains("top scorer") || q.contains("highest scorer") || q.contains("most runs") || q.contains("leading scorer")) {
+                var top = allBat.stream().max(Comparator.comparingInt(com.krikbuzz.match.CricketDataProvider.RealBattingRow::runs)).orElse(null);
+                if (top != null) {
+                    return String.format("Top scorer in %s is %s with %d runs off %d balls (%d fours, %d sixes, SR %.2f).",
+                            d.name(), top.batsman(), top.runs(), top.balls(), top.fours(), top.sixes(), top.strikeRate());
+                }
+            }
+            if (q.contains("best bowler") || q.contains("most wickets") || q.contains("top bowler")) {
+                var best = allBowl.stream()
+                        .max(Comparator.comparingInt(com.krikbuzz.match.CricketDataProvider.RealBowlingRow::wickets)
+                                .thenComparing(Comparator.comparingInt(com.krikbuzz.match.CricketDataProvider.RealBowlingRow::runs).reversed()))
+                        .orElse(null);
+                if (best != null) {
+                    return String.format("Best bowler in %s is %s with %d/%d in %.1f overs (economy %.2f).",
+                            d.name(), best.bowler(), best.wickets(), best.runs(), best.overs(), best.economy());
+                }
+            }
+            if (q.contains("toss")) {
+                return d.tossWinner() != null
+                        ? d.tossWinner() + " won the toss and elected to " + (d.tossChoice() != null ? d.tossChoice() : "play") + "."
+                        : "Toss information is unavailable for this match.";
+            }
+            if (q.contains("boundar") || q.contains("sixes") || q.contains("fours")) {
+                int fours = allBat.stream().mapToInt(com.krikbuzz.match.CricketDataProvider.RealBattingRow::fours).sum();
+                int sixes = allBat.stream().mapToInt(com.krikbuzz.match.CricketDataProvider.RealBattingRow::sixes).sum();
+                return String.format("Verified match boundaries in %s: %d fours and %d sixes (%d total).", d.name(), fours, sixes, fours + sixes);
+            }
+            // Match specific player name mentioned in question
+            for (var b : allBat) {
+                if (b.batsman().length() >= 4 && q.contains(b.batsman().toLowerCase(Locale.ROOT))) {
+                    return String.format("%s scored %d runs off %d balls (%d fours, %d sixes, SR %.2f, %s).",
+                            b.batsman(), b.runs(), b.balls(), b.fours(), b.sixes(), b.strikeRate(), b.dismissal());
+                }
+            }
+            for (var bw : allBowl) {
+                if (bw.bowler().length() >= 4 && q.contains(bw.bowler().toLowerCase(Locale.ROOT))) {
+                    return String.format("%s bowled %.1f overs: %d wicket(s) for %d runs (economy %.2f).",
+                            bw.bowler(), bw.overs(), bw.wickets(), bw.runs(), bw.economy());
+                }
+            }
+            // General score/status/result from verified scorecard
+            StringBuilder sb = new StringBuilder(d.name()).append(" — ").append(d.status());
+            for (var s : d.scores()) {
+                sb.append(" | ").append(s.inning()).append(": ").append(s.runs()).append("/").append(s.wickets()).append(" (").append(s.overs()).append(")");
+            }
+            if (d.target() != null) sb.append(" | Target: ").append(d.target());
+            if (d.currentRunRate() != null) sb.append(" | CRR: ").append(d.currentRunRate());
+            if (d.requiredRunRate() != null) sb.append(" | RRR: ").append(d.requiredRunRate());
+            return sb.toString();
+        }
+
+        if (snapOpt.isEmpty()) {
+            return "Verified live data is currently unavailable for " + match.getTitle() + ".";
+        }
+        var snap = snapOpt.get();
+        String statusText = String.valueOf(snap.getOrDefault("status_text", match.getRawStatus()));
+        Object crr = snap.get("current_rr");
+        Object tgt = snap.get("target");
+        Object rrr = snap.get("required_rr");
+        if (q.contains("top scorer") || q.contains("best bowler") || q.contains("wicket") || q.contains("boundar")) {
+            return "Player-level stats are unavailable yet for " + match.getTitle() + ". Open the Scorecard tab once the provider publishes it. Current status: " + statusText;
+        }
+        return match.getTitle() + " (" + snap.get("state") + "): " + statusText
+                + (crr != null ? " | CRR: " + crr : "")
+                + (tgt != null ? " | Target: " + tgt : "")
+                + (rrr != null ? " | RRR: " + rrr : "")
+                + " | Scores: " + snap.getOrDefault("scores_json", "[]");
     }
 }

@@ -284,35 +284,40 @@ public class LiveCricketService implements CricketDataProvider {
     }
 
     @Override
-    public RealMatchDetail fetchMatchDetail(String matchId) {
+    public RealMatchDetail fetchMatchDetail(String rawMatchId) {
+        String matchId = rawMatchId != null && rawMatchId.startsWith("real-")
+                ? rawMatchId.substring(5)
+                : (rawMatchId == null ? "" : rawMatchId.trim());
+        String internalId = RealMatchPersistenceService.internalMatchId(matchId);
         if (!isConfigured()) {
-            return new RealMatchDetail(matchId, "", "", "UPCOMING", "", "", "", "", null, null, null, null,
-                    false, false, false, List.of(), List.of(), null, null, null, List.of(),
-                    "CRICKETDATA_API_KEY is not configured.", false, 0, maxHitsPerDay);
+            return new RealMatchDetail(matchId, internalId, "", "", "", "UPCOMING", "UNAVAILABLE", "", null, "", "", null, null,
+                    null, null, false, false, false, List.of(), List.of(), null, null, null, List.of(),
+                    "CRICKETDATA_API_KEY is not configured.", null, false, 0, maxHitsPerDay);
         }
         CachedDetail existing = detailCache.get(matchId);
         Instant now = Instant.now();
-        long detailTtl = Math.max(cacheTtlSeconds, 300L);
-        if (existing != null && Duration.between(existing.cachedAt(), now).getSeconds() < detailTtl) {
+        long liveDetailTtl = Math.max(cacheTtlSeconds, 300L);
+        if (existing != null) {
             RealMatchDetail d = existing.detail();
-            return new RealMatchDetail(
-                    d.id(), d.name(), d.tournament(), d.matchType(), d.state(), d.status(), d.venue(), d.date(),
-                    d.dateTimeGMT(), d.startTimeIst(), d.tossWinner(), d.tossChoice(), d.matchStarted(), d.matchEnded(),
-                    d.bbbEnabled(), d.teams(), d.scores(), d.currentRunRate(), d.target(), d.requiredRunRate(),
-                    d.scorecard(), d.note(), true, hitsToday.get(), maxHitsPerDay
-            );
+            boolean isFinal = "RESULT".equals(d.state()) || "ABANDONED".equals(d.state());
+            long ttl = isFinal && !d.scorecard().isEmpty() ? 86_400L * 7 : liveDetailTtl;
+            if (Duration.between(existing.cachedAt(), now).getSeconds() < ttl) {
+                return copyDetailCached(d, hitsToday.get());
+            }
         }
-        // Check shared PostgreSQL scorecard cache (survives restarts & shared across instances)
-        Optional<RealMatchDetail> dbCached = persistence.getCachedScorecard(matchId, detailTtl);
+        // Check shared PostgreSQL scorecard cache (keeps finalized scorecards for 7 days -> saves ~10 hits/call!)
+        Optional<RealMatchDetail> dbCached = persistence.getCachedScorecard(matchId, 86_400L * 7);
         if (dbCached.isPresent()) {
             RealMatchDetail d = dbCached.get();
-            detailCache.put(matchId, new CachedDetail(now, d));
-            return new RealMatchDetail(
-                    d.id(), d.name(), d.tournament(), d.matchType(), d.state(), d.status(), d.venue(), d.date(),
-                    d.dateTimeGMT(), d.startTimeIst(), d.tossWinner(), d.tossChoice(), d.matchStarted(), d.matchEnded(),
-                    d.bbbEnabled(), d.teams(), d.scores(), d.currentRunRate(), d.target(), d.requiredRunRate(),
-                    d.scorecard(), d.note(), true, hitsToday.get(), maxHitsPerDay
-            );
+            boolean isFinal = "RESULT".equals(d.state()) || "ABANDONED".equals(d.state());
+            boolean freshEnough = isFinal && !d.scorecard().isEmpty();
+            if (!freshEnough) {
+                freshEnough = persistence.getCachedScorecard(matchId, liveDetailTtl).isPresent();
+            }
+            if (freshEnough) {
+                detailCache.put(matchId, new CachedDetail(now, d));
+                return copyDetailCached(d, hitsToday.get());
+            }
         }
 
         RealMatch fallbackMatch = cachedResponse == null ? null
@@ -339,26 +344,34 @@ public class LiveCricketService implements CricketDataProvider {
                     String note = root.path("reason").asText("Detailed scorecard is unavailable for this fixture on the free tier.");
                     RealMatchDetail summaryOnly = buildSummaryOnlyDetail(matchId, fallbackMatch, note);
                     detailCache.put(matchId, new CachedDetail(now, summaryOnly));
+                    persistence.saveScorecardCache(matchId, summaryOnly);
                     return summaryOnly;
                 }
 
                 JsonNode d = root.path("data");
                 LocalDate todayIst = LocalDate.now(IST);
                 RealMatch normalized = normalizeMatch(d, todayIst);
+                RealMatch ref = normalized != null ? normalized : fallbackMatch;
+                List<RealScore> refScores = ref != null ? ref.scores() : List.of();
 
                 List<RealInningsDetail> inningsList = new ArrayList<>();
                 JsonNode scArr = d.path("scorecard");
                 if (scArr.isArray()) {
-                    for (JsonNode inn : scArr) {
+                    for (int idx = 0; idx < scArr.size(); idx++) {
+                        JsonNode inn = scArr.get(idx);
+                        String inningLabel = inn.path("inning").asText("Innings " + (idx + 1));
                         List<RealBattingRow> batting = new ArrayList<>();
+                        int batRunsSum = 0;
                         if (inn.path("batting").isArray()) {
                             for (JsonNode b : inn.path("batting")) {
                                 String batsmanName = b.path("batsman").path("name").asText(b.path("batsman").asText(""));
                                 if (batsmanName.isBlank()) continue;
+                                int runs = b.path("r").asInt(0);
+                                batRunsSum += runs;
                                 batting.add(new RealBattingRow(
                                         batsmanName,
                                         b.path("dismissal-text").asText(b.path("dismissal").asText("not out")),
-                                        b.path("r").asInt(0),
+                                        runs,
                                         b.path("b").asInt(0),
                                         b.path("4s").asInt(0),
                                         b.path("6s").asInt(0),
@@ -367,32 +380,57 @@ public class LiveCricketService implements CricketDataProvider {
                             }
                         }
                         List<RealBowlingRow> bowling = new ArrayList<>();
+                        int wdSum = 0;
+                        int nbSum = 0;
                         if (inn.path("bowling").isArray()) {
                             for (JsonNode bw : inn.path("bowling")) {
                                 String bowlerName = bw.path("bowler").path("name").asText(bw.path("bowler").asText(""));
                                 if (bowlerName.isBlank()) continue;
+                                int wd = bw.path("wd").asInt(0);
+                                int nb = bw.path("nb").asInt(0);
+                                wdSum += wd;
+                                nbSum += nb;
                                 bowling.add(new RealBowlingRow(
                                         bowlerName,
                                         bw.path("o").asDouble(0.0),
                                         bw.path("m").asInt(0),
                                         bw.path("r").asInt(0),
                                         bw.path("w").asInt(0),
+                                        wd,
+                                        nb,
                                         bw.path("eco").asDouble(0.0)
                                 ));
                             }
                         }
-                        inningsList.add(new RealInningsDetail(inn.path("inning").asText("Innings"), batting, bowling));
+
+                        // Match corresponding score entry for accurate verified totals & derived extras
+                        RealScore matchedScore = matchScoreForInning(refScores, inningLabel, idx);
+                        Integer totalRuns = matchedScore != null ? matchedScore.runs() : null;
+                        Integer totalWickets = matchedScore != null ? matchedScore.wickets() : null;
+                        Double totalOvers = matchedScore != null ? matchedScore.overs() : null;
+                        Integer derivedExtras = (totalRuns != null && totalRuns >= batRunsSum) ? (totalRuns - batRunsSum) : null;
+
+                        inningsList.add(new RealInningsDetail(
+                                inningLabel, totalRuns, totalWickets, totalOvers,
+                                derivedExtras, wdSum, nbSum, batting, bowling
+                        ));
                     }
                 }
 
-                RealMatch ref = normalized != null ? normalized : fallbackMatch;
+                String state = ref != null ? ref.state() : "UPCOMING";
+                String freshness = "LIVE".equals(state) ? "LIVE"
+                        : ("RESULT".equals(state) || "ABANDONED".equals(state) ? "COMPLETED" : "UPCOMING");
+
                 RealMatchDetail detail = new RealMatchDetail(
                         ref != null ? ref.id() : matchId,
+                        internalId,
                         ref != null ? ref.name() : "Match",
                         ref != null ? ref.tournament() : "",
                         ref != null ? ref.matchType() : "",
-                        ref != null ? ref.state() : "UPCOMING",
+                        state,
+                        freshness,
                         ref != null ? ref.status() : "",
+                        blankToNull(d.path("matchWinner").asText(null)),
                         ref != null ? ref.venue() : "",
                         ref != null ? ref.date() : "",
                         ref != null ? ref.dateTimeGMT() : null,
@@ -403,12 +441,13 @@ public class LiveCricketService implements CricketDataProvider {
                         ref != null && ref.matchEnded(),
                         ref != null && ref.bbbEnabled(),
                         ref != null ? ref.teams() : List.of(),
-                        ref != null ? ref.scores() : List.of(),
+                        refScores,
                         ref != null ? ref.currentRunRate() : null,
                         ref != null ? ref.target() : null,
                         ref != null ? ref.requiredRunRate() : null,
                         inningsList,
                         inningsList.isEmpty() ? "Detailed batting/bowling scorecard is unavailable for this fixture." : null,
+                        now.toString(),
                         false,
                         reportedHits,
                         reportedLimit
@@ -422,6 +461,26 @@ public class LiveCricketService implements CricketDataProvider {
                 return buildSummaryOnlyDetail(matchId, fallbackMatch, "Could not load detailed scorecard right now.");
             }
         }
+    }
+
+    private static RealScore matchScoreForInning(List<RealScore> scores, String inningLabel, int fallbackIdx) {
+        String lower = inningLabel == null ? "" : inningLabel.toLowerCase(Locale.ROOT);
+        for (RealScore s : scores) {
+            if (s.inning() != null && s.inning().toLowerCase(Locale.ROOT).equals(lower)) {
+                return s;
+            }
+        }
+        return fallbackIdx < scores.size() ? scores.get(fallbackIdx) : null;
+    }
+
+    private RealMatchDetail copyDetailCached(RealMatchDetail d, int hits) {
+        return new RealMatchDetail(
+                d.id(), d.internalMatchId(), d.name(), d.tournament(), d.matchType(), d.state(), d.freshness(),
+                d.status(), d.matchWinner(), d.venue(), d.date(), d.dateTimeGMT(), d.startTimeIst(),
+                d.tossWinner(), d.tossChoice(), d.matchStarted(), d.matchEnded(), d.bbbEnabled(),
+                d.teams(), d.scores(), d.currentRunRate(), d.target(), d.requiredRunRate(),
+                d.scorecard(), d.note(), d.fetchedAt(), true, hits, maxHitsPerDay
+        );
     }
 
     private JsonNode executeGetJson(String url) {
@@ -629,13 +688,19 @@ public class LiveCricketService implements CricketDataProvider {
     }
 
     private RealMatchDetail buildSummaryOnlyDetail(String matchId, RealMatch m, String note) {
+        String state = m != null ? m.state() : "UPCOMING";
+        String freshness = "LIVE".equals(state) ? "STALE"
+                : ("RESULT".equals(state) || "ABANDONED".equals(state) ? "COMPLETED" : "UPCOMING");
         return new RealMatchDetail(
                 matchId,
+                RealMatchPersistenceService.internalMatchId(matchId),
                 m != null ? m.name() : "Match",
                 m != null ? m.tournament() : "",
                 m != null ? m.matchType() : "",
-                m != null ? m.state() : "UPCOMING",
+                state,
+                freshness,
                 m != null ? m.status() : "",
+                null,
                 m != null ? m.venue() : "",
                 m != null ? m.date() : "",
                 m != null ? m.dateTimeGMT() : null,
@@ -651,6 +716,7 @@ public class LiveCricketService implements CricketDataProvider {
                 m != null ? m.requiredRunRate() : null,
                 List.of(),
                 note,
+                null,
                 true,
                 hitsToday.get(),
                 maxHitsPerDay

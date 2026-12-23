@@ -62,17 +62,49 @@ public interface CricketDataProvider {
             List<RealMatch> matches
     ) {}
 
-    record RealBattingRow(String batsman, String dismissal, int runs, int balls, int fours, int sixes, double strikeRate) {}
-    record RealBowlingRow(String bowler, double overs, int maidens, int runs, int wickets, double economy) {}
-    record RealInningsDetail(String inning, List<RealBattingRow> batting, List<RealBowlingRow> bowling) {}
+    record RealBattingRow(
+            String batsman,
+            String dismissal,
+            int runs,
+            int balls,
+            int fours,
+            int sixes,
+            double strikeRate
+    ) {}
+
+    record RealBowlingRow(
+            String bowler,
+            double overs,
+            int maidens,
+            int runs,
+            int wickets,
+            int wides,
+            int noBalls,
+            double economy
+    ) {}
+
+    record RealInningsDetail(
+            String inning,
+            Integer totalRuns,
+            Integer totalWickets,
+            Double totalOvers,
+            Integer derivedExtras,
+            int wides,
+            int noBalls,
+            List<RealBattingRow> batting,
+            List<RealBowlingRow> bowling
+    ) {}
 
     record RealMatchDetail(
             String id,
+            String internalMatchId,
             String name,
             String tournament,
             String matchType,
             String state,
+            String freshness,
             String status,
+            String matchWinner,
             String venue,
             String date,
             String dateTimeGMT,
@@ -89,6 +121,7 @@ public interface CricketDataProvider {
             Double requiredRunRate,
             List<RealInningsDetail> scorecard,
             String note,
+            String fetchedAt,
             boolean fromCache,
             int hitsUsedToday,
             int hitsLimit

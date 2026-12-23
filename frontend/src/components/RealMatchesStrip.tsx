@@ -1,13 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Globe, RefreshCw, ChevronRight, Clock } from 'lucide-react';
 import { api } from '../lib/api';
 import { useMatchStore } from '../store/matchStore';
-import { RealMatchModal } from './RealMatchModal';
-import type { RealMatch } from '../types/api';
 
 export function RealMatchesStrip() {
-  const [selectedMatch, setSelectedMatch] = useState<RealMatch | null>(null);
+  const navigate = useNavigate();
   const wsRealMatches = useMatchStore((s) => s.realMatches);
   const setRealMatches = useMatchStore((s) => s.setRealMatches);
 
@@ -75,7 +74,7 @@ export function RealMatchesStrip() {
               <button
                 key={m.id}
                 type="button"
-                onClick={() => setSelectedMatch(m)}
+                onClick={() => navigate(`/match/real-${m.id}`)}
                 className={`text-left surface-card hover:border-emerald-400/50 rounded-xl p-3 min-w-[250px] max-w-[280px] shrink-0 flex flex-col gap-1.5 transition cursor-pointer ${
                   isLive ? 'border-l-4 border-l-emerald-400' : ''
                 }`}
@@ -110,10 +109,6 @@ export function RealMatchesStrip() {
             );
           })}
         </div>
-      )}
-
-      {selectedMatch && (
-        <RealMatchModal match={selectedMatch} onClose={() => setSelectedMatch(null)} />
       )}
     </section>
   );
