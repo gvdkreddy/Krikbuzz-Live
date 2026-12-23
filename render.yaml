@@ -11,7 +11,9 @@ services:
       - key: PORT
         value: "8080"
       - key: SPRING_PROFILES_ACTIVE
-        value: "default"
+        value: "prod"
+      - key: APP_ALLOWED_ORIGINS
+        sync: false # Optional extra origins; RENDER_EXTERNAL_URL is auto-trusted for WS
       - key: JAVA_OPTS
         value: "-XX:+UseSerialGC -Xmx350m -Xss512k"
       - key: DB_URL

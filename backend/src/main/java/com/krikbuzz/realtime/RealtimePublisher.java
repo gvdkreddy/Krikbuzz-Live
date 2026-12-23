@@ -99,4 +99,9 @@ public class RealtimePublisher {
         ));
         eventBus.publish("*", "real_matches", null, json);
     }
+
+    public void publishScoreUpdate(String matchId, Object payload) {
+        String json = jsonMapper.writeValueAsString(payload);
+        eventBus.publish(matchId, "score_update", null, json);
+    }
 }

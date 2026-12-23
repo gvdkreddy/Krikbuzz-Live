@@ -11,6 +11,8 @@ import com.krikbuzz.match.MatchService;
 import com.krikbuzz.realtime.RealtimePublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -95,11 +97,11 @@ public class ChatService {
             throw ApiException.unprocessable("MODERATION_BLOCKED", "Message blocked by moderation policy");
         }
 
-        ChatMessageEntity saved = chatRepository.save(
+        ChatMessageEntity saved = chatRepository.saveAndFlush(
                 new ChatMessageEntity(matchId, user.getId(), user.getName(), trimmed)
         );
         ChatMessageView view = ChatMessageView.from(saved);
-        realtimePublisher.publishChat(matchId, view);
+        runAfterCommit(() -> realtimePublisher.publishChat(matchId, view));
         return view;
     }
 
@@ -113,8 +115,21 @@ public class ChatService {
         }
         msg.setDeleted(true);
         msg.setDeletedBy(admin.id());
-        chatRepository.save(msg);
-        realtimePublisher.publishChatDeleted(matchId, messageId);
+        chatRepository.saveAndFlush(msg);
+        runAfterCommit(() -> realtimePublisher.publishChatDeleted(matchId, messageId));
+    }
+
+    private static void runAfterCommit(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    action.run();
+                }
+            });
+        } else {
+            action.run();
+        }
     }
 
     @Transactional

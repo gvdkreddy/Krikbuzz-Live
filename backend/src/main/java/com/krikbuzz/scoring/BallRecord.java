@@ -50,7 +50,7 @@ public record BallRecord(
      * Byes and leg-byes are never charged to the bowler.
      */
     public int bowlerRunsCharged() {
-        if (extraType == ExtraType.BYE || extraType == ExtraType.LEG_BYE) {
+        if (extraType == ExtraType.BYE || extraType == ExtraType.LEG_BYE || extraType == ExtraType.PENALTY) {
             return 0;
         }
         if (extraType == ExtraType.WIDE) {
@@ -73,6 +73,7 @@ public record BallRecord(
             case WIDE -> Math.max(0, extras - 1);
             case NO_BALL -> runsBat;
             case BYE, LEG_BYE -> extras;
+            case PENALTY -> 0;
             case NONE -> runsBat;
         };
     }
@@ -89,6 +90,7 @@ public record BallRecord(
             case NO_BALL -> runsBat > 0 ? "Nb+" + runsBat : "Nb";
             case BYE -> extras + "B";
             case LEG_BYE -> extras + "Lb";
+            case PENALTY -> extras + "P";
             case NONE -> String.valueOf(runsBat);
         };
     }

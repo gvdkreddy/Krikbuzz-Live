@@ -107,6 +107,25 @@ class ScoringEngineTest {
     }
 
     @Test
+    void penaltyRunsAddToTeamTotalWithoutCreditingBatterOrBowler() {
+        List<BallRecord> balls = List.of(
+                ball(1, 1, 1, 1, "A", "B", "Bowler1", 2, 0, ExtraType.NONE, null, null, null, false),
+                ball(2, 1, 1, 2, "A", "B", "Bowler1", 0, 5, ExtraType.PENALTY, null, null, null, false),
+                ball(3, 1, 1, 3, "A", "B", "Bowler1", 1, 0, ExtraType.NONE, null, null, null, false)
+        );
+        var card = ScoringEngine.buildInningsCard(1, "dcc", "DCC", "cst", "CST", balls, null, 20);
+        assertEquals(8, card.runs());
+        assertEquals(2, card.legalBalls()); // penalty is not a legal ball
+        assertEquals("0.2", card.overs());
+        assertEquals(5, card.extras().penalties());
+        assertEquals(5, card.extras().total());
+        assertEquals(3, card.batting().get(0).runs());
+        assertEquals(2, card.batting().get(0).balls());
+        assertEquals(3, card.bowling().get(0).runs());
+        assertTrue(card.reconciliation().balanced(), "Penalty runs failed reconciliation: " + card.reconciliation());
+    }
+
+    @Test
     void inningsEndConditionsAndRequiredRate() {
         assertTrue(ScoringEngine.isInningsComplete(120, 10, 80, null, 20));
         assertTrue(ScoringEngine.isInningsComplete(150, 4, 120, null, 20));

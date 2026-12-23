@@ -139,6 +139,12 @@ public class MatchSimulatorService {
         advisoryLock.lockMatch(matchId);
 
         MatchEntity match = matchService.requireMatch(matchId);
+        if (!"DEMO".equalsIgnoreCase(match.getSource())) {
+            throw com.krikbuzz.common.ApiException.badRequest(
+                    "REAL_MATCH_PROTECTED",
+                    "Refusing to generate simulated deliveries for a real-world match"
+            );
+        }
         final int initialGameNo = match.getCurrentGameNo();
         int gameNo = initialGameNo;
         GameEntity game = gameRepository.findByMatchIdAndGameNo(matchId, initialGameNo)

@@ -80,9 +80,10 @@ export function MatchesTab({ demoMatch, onOpenDemo }: MatchesTabProps) {
               )}
             </h2>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {data && (
               <span className="text-[11px] text-[var(--text-secondary)] tabular-nums">
+                {data.fetchedAt ? `Updated ${new Date(data.fetchedAt).toLocaleTimeString()} · ` : ''}
                 {data.hitsUsedToday}/{data.hitsLimit} hits · {data.totalAvailable} total
               </span>
             )}

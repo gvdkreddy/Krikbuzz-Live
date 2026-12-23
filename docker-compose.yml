@@ -27,6 +27,7 @@ services:
     environment:
       PORT: 8080
       SPRING_PROFILES_ACTIVE: redis
+      APP_ALLOWED_ORIGINS: ${APP_ALLOWED_ORIGINS:-http://localhost:8080}
       DB_URL: jdbc:postgresql://postgres:5432/krikbuzz
       DB_USERNAME: ${DB_USERNAME:-krikbuzz}
       DB_PASSWORD: ${DB_PASSWORD:-krikbuzz_local_dev}
@@ -53,6 +54,7 @@ services:
     environment:
       PORT: 8080
       SPRING_PROFILES_ACTIVE: redis
+      APP_ALLOWED_ORIGINS: ${APP_ALLOWED_ORIGINS:-http://localhost:8080}
       DB_URL: jdbc:postgresql://postgres:5432/krikbuzz
       DB_USERNAME: ${DB_USERNAME:-krikbuzz}
       DB_PASSWORD: ${DB_PASSWORD:-krikbuzz_local_dev}

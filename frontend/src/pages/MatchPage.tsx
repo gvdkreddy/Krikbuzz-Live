@@ -20,8 +20,8 @@ const StatsTab = lazy(() =>
 type TabId = 'live' | 'matches' | 'scorecard' | 'predict' | 'chat' | 'ask' | 'stats';
 
 const TABS: { id: TabId; label: string; icon: typeof Radio }[] = [
-  { id: 'live', label: 'Live', icon: Radio },
   { id: 'matches', label: 'Matches', icon: Globe },
+  { id: 'live', label: 'Demo Live', icon: Radio },
   { id: 'scorecard', label: 'Scorecard', icon: ClipboardList },
   { id: 'predict', label: 'Predict', icon: Trophy },
   { id: 'chat', label: 'Chat', icon: MessageSquare },
@@ -32,7 +32,7 @@ const TABS: { id: TabId; label: string; icon: typeof Radio }[] = [
 export function MatchPage() {
   const { matchId = 'demo', tab } = useParams();
   const initialTab: TabId =
-    tab && TABS.some((t) => t.id === tab) ? (tab as TabId) : 'live';
+    tab && TABS.some((t) => t.id === tab) ? (tab as TabId) : 'matches';
   const [activeTab, setActiveTab] = useState<TabId>(initialTab);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
 

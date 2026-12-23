@@ -170,6 +170,7 @@ public final class ScoringEngine {
         int noBalls = 0;
         int byes = 0;
         int legByes = 0;
+        int penalties = 0;
 
         LinkedHashMap<String, MutableBatter> batters = new LinkedHashMap<>();
         LinkedHashMap<String, MutableBowler> bowlers = new LinkedHashMap<>();
@@ -222,6 +223,10 @@ public final class ScoringEngine {
                 case LEG_BYE -> {
                     legByes += b.extras();
                     striker.balls++;
+                }
+                case PENALTY -> {
+                    // Penalty runs add to team total only (not batter runs/balls, not bowler runs)
+                    penalties += b.extras();
                 }
                 case NONE -> {
                     striker.balls++;
@@ -341,8 +346,8 @@ public final class ScoringEngine {
                 ))
                 .toList();
 
-        int extrasTotal = wides + noBalls + byes + legByes;
-        ExtrasBreakdown extras = new ExtrasBreakdown(extrasTotal, wides, noBalls, byes, legByes);
+        int extrasTotal = wides + noBalls + byes + legByes + penalties;
+        ExtrasBreakdown extras = new ExtrasBreakdown(extrasTotal, wides, noBalls, byes, legByes, penalties);
 
         int battingRunsSum = battingLines.stream().mapToInt(BattingLine::runs).sum();
         int battingBallsSum = battingLines.stream().mapToInt(BattingLine::balls).sum();
@@ -351,11 +356,11 @@ public final class ScoringEngine {
 
         ReconciliationResult reconciliation = new ReconciliationResult(
                 (battingRunsSum + extrasTotal == totalRuns)
-                        && (bowlerRunsSum + byes + legByes == totalRuns)
+                        && (bowlerRunsSum + byes + legByes + penalties == totalRuns)
                         && (battingBallsSum - noBallBallsCount == totalLegalBalls),
                 totalRuns,
                 battingRunsSum + extrasTotal,
-                bowlerRunsSum + byes + legByes,
+                bowlerRunsSum + byes + legByes + penalties,
                 totalLegalBalls,
                 battingBallsSum
         );

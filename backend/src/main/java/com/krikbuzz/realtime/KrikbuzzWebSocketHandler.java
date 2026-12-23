@@ -23,10 +23,19 @@ public class KrikbuzzWebSocketHandler extends TextWebSocketHandler {
 
     private final WebSocketHub hub;
     private final MatchService matchService;
+    private final com.krikbuzz.match.RealMatchPersistenceService realPersistence;
+    private final tools.jackson.databind.json.JsonMapper jsonMapper;
 
-    public KrikbuzzWebSocketHandler(WebSocketHub hub, MatchService matchService) {
+    public KrikbuzzWebSocketHandler(
+            WebSocketHub hub,
+            MatchService matchService,
+            com.krikbuzz.match.RealMatchPersistenceService realPersistence,
+            tools.jackson.databind.json.JsonMapper jsonMapper
+    ) {
         this.hub = hub;
         this.matchService = matchService;
+        this.realPersistence = realPersistence;
+        this.jsonMapper = jsonMapper;
     }
 
     @Override
@@ -47,8 +56,9 @@ public class KrikbuzzWebSocketHandler extends TextWebSocketHandler {
                 return;
             }
         }
+        com.krikbuzz.match.MatchEntity matchEntity;
         try {
-            matchService.requireMatch(matchId);
+            matchEntity = matchService.requireMatch(matchId);
         } catch (Exception ex) {
             session.close(CloseStatus.POLICY_VIOLATION.withReason("Unknown match"));
             return;
@@ -56,6 +66,27 @@ public class KrikbuzzWebSocketHandler extends TextWebSocketHandler {
 
         session.getAttributes().put("matchId", matchId);
         final long finalSince = since;
+        if ("REAL".equalsIgnoreCase(matchEntity.getSource())) {
+            // Real match: replay persisted score snapshots (never fake balls!), then join live room
+            hub.registerAndReplay(session, matchId, finalSince, s -> java.util.List.of());
+            var snapshots = realPersistence.getLatestSnapshotsSince(matchId, finalSince);
+            for (var snap : snapshots) {
+                try {
+                    String json = jsonMapper.writeValueAsString(Map.of(
+                            "type", "score_update",
+                            "source", "REAL",
+                            "matchId", matchId,
+                            "seq", snap.get("seq"),
+                            "state", snap.getOrDefault("state", ""),
+                            "status", snap.getOrDefault("status_text", ""),
+                            "scoresJson", snap.getOrDefault("scores_json", "[]"),
+                            "fetchedAt", String.valueOf(snap.get("fetched_at"))
+                    ));
+                    session.sendMessage(new TextMessage(json));
+                } catch (Exception ignored) {}
+            }
+            return;
+        }
         hub.registerAndReplay(session, matchId, finalSince, s -> matchService.getBallsSince(matchId, s));
     }
 

@@ -138,4 +138,12 @@ class LiveCricketServiceTest {
         assertNotNull(match);
         assertEquals("ABANDONED", match.state());
     }
+
+    @Test
+    void internalMatchIdIsStableAndBounded() {
+        String id = RealMatchPersistenceService.internalMatchId("3ea967bb-e850-4e54-a8c7-8cd654e3af1d");
+        assertTrue(id.startsWith("real-"));
+        assertTrue(id.length() <= 64);
+        assertEquals(id, RealMatchPersistenceService.internalMatchId("3ea967bb-e850-4e54-a8c7-8cd654e3af1d"));
+    }
 }

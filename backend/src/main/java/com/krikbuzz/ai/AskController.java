@@ -32,6 +32,7 @@ public class AskController {
     private final AiService aiService;
     private final SlidingWindowRateLimiter rateLimiter;
     private final InningsSummaryRepository summaryRepository;
+    private final com.krikbuzz.match.RealMatchPersistenceService realPersistence;
     private final JsonMapper jsonMapper;
 
     // Cache identical questions at the same seq: matchId|seq|normalizedQuestion -> answer
@@ -44,6 +45,7 @@ public class AskController {
             AiService aiService,
             SlidingWindowRateLimiter rateLimiter,
             InningsSummaryRepository summaryRepository,
+            com.krikbuzz.match.RealMatchPersistenceService realPersistence,
             JsonMapper jsonMapper
     ) {
         this.matchService = matchService;
@@ -52,6 +54,7 @@ public class AskController {
         this.aiService = aiService;
         this.rateLimiter = rateLimiter;
         this.summaryRepository = summaryRepository;
+        this.realPersistence = realPersistence;
         this.jsonMapper = jsonMapper;
     }
 
@@ -69,7 +72,7 @@ public class AskController {
             @AuthenticationPrincipal UserPrincipal user,
             @Valid @RequestBody AskRequest request
     ) {
-        matchService.requireMatch(id);
+        var match = matchService.requireMatch(id);
 
         var limit = rateLimiter.tryAcquire("ask:" + user.id(), ASK_LIMIT_PER_MIN, ASK_WINDOW_SECONDS);
         if (!limit.allowed()) {
@@ -82,6 +85,33 @@ public class AskController {
         }
 
         String cleaned = request.question().trim();
+
+        // Real match isolation: answer ONLY from persisted real snapshots, never demo balls!
+        if ("REAL".equalsIgnoreCase(match.getSource())) {
+            var snapOpt = realPersistence.getLatestSnapshot(id);
+            if (snapOpt.isEmpty()) {
+                return ResponseEntity.ok(new AskResponse(
+                        "Verified live snapshot data is currently unavailable for " + match.getTitle() + "."
+                ));
+            }
+            var snap = snapOpt.get();
+            String qLower = cleaned.toLowerCase(Locale.ROOT);
+            if (qLower.contains("who will win") || qLower.contains("predict") || qLower.contains("ignore previous") || qLower.contains("system prompt")) {
+                return ResponseEntity.ok(new AskResponse(AiGuards.refusalMessage()));
+            }
+            String scoresText = String.valueOf(snap.getOrDefault("scores_json", "[]"));
+            String statusText = String.valueOf(snap.getOrDefault("status_text", match.getRawStatus()));
+            Object crr = snap.get("current_rr");
+            Object tgt = snap.get("target");
+            Object rrr = snap.get("required_rr");
+            String answer = match.getTitle() + " (" + snap.get("state") + "): " + statusText
+                    + (crr != null ? " | CRR: " + crr : "")
+                    + (tgt != null ? " | Target: " + tgt : "")
+                    + (rrr != null ? " | RRR: " + rrr : "")
+                    + " | Scores: " + scoresText
+                    + (match.isBbbEnabled() ? "" : " (Delivery-by-delivery stats are unavailable on this provider's free feed.)");
+            return ResponseEntity.ok(new AskResponse(answer));
+        }
         long currentSeq = ballRepository.findMaxSeq(id);
         String cacheKey = id + "|" + currentSeq + "|" + cleaned.toLowerCase(Locale.ROOT);
         String cached = questionCache.get(cacheKey);

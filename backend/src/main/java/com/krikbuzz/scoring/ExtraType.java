@@ -5,7 +5,8 @@ public enum ExtraType {
     WIDE("wide"),
     NO_BALL("no_ball"),
     BYE("bye"),
-    LEG_BYE("leg_bye");
+    LEG_BYE("leg_bye"),
+    PENALTY("penalty");
 
     private final String wire;
 
@@ -26,12 +27,13 @@ public enum ExtraType {
             case "no_ball" -> NO_BALL;
             case "bye" -> BYE;
             case "leg_bye" -> LEG_BYE;
+            case "penalty" -> PENALTY;
             default -> NONE;
         };
     }
 
     public boolean isLegalDelivery() {
-        return this != WIDE && this != NO_BALL;
+        return this != WIDE && this != NO_BALL && this != PENALTY;
     }
 
     public boolean isBowlerChargedExtra() {

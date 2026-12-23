@@ -1,0 +1,14 @@
+# Strict production profile — fails fast if required secrets are missing.
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+
+app:
+  allowed-origins: ${APP_ALLOWED_ORIGINS:}
+  jwt:
+    secret: ${JWT_SECRET}
+  admin:
+    email: ${ADMIN_EMAIL:}
+    password: ${ADMIN_PASSWORD:}

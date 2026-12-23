@@ -43,6 +43,7 @@ public class LiveCricketService implements CricketDataProvider {
     private static final int MAX_PAGES = 5;
 
     private final JsonMapper jsonMapper;
+    private final RealMatchPersistenceService persistence;
     private final String apiKey;
     private final long cacheTtlSeconds;
     private final int maxHitsPerDay;
@@ -50,6 +51,7 @@ public class LiveCricketService implements CricketDataProvider {
 
     private volatile Instant cachedAt = Instant.EPOCH;
     private volatile LiveCricketResponse cachedResponse;
+    private volatile Instant lastForcedRefreshAt = Instant.EPOCH;
     private volatile Instant scheduleCachedAt = Instant.EPOCH;
     private volatile List<RealMatch> cachedSchedule = List.of();
     private volatile Instant backoffUntil = Instant.EPOCH;
@@ -62,11 +64,13 @@ public class LiveCricketService implements CricketDataProvider {
 
     public LiveCricketService(
             JsonMapper jsonMapper,
+            RealMatchPersistenceService persistence,
             @Value("${app.cricketdata.api-key:}") String apiKey,
             @Value("${app.cricketdata.cache-seconds:300}") long cacheTtlSeconds,
             @Value("${app.cricketdata.max-hits-per-day:90}") int maxHitsPerDay
     ) {
         this.jsonMapper = jsonMapper;
+        this.persistence = persistence;
         this.apiKey = apiKey == null ? "" : apiKey.trim();
         this.cacheTtlSeconds = Math.max(60L, cacheTtlSeconds);
         this.maxHitsPerDay = Math.max(1, Math.min(maxHitsPerDay, 100));
@@ -114,13 +118,24 @@ public class LiveCricketService implements CricketDataProvider {
             return copyWithCacheFlags(current, true, true, "Provider temporarily backed off; showing last verified scores.", todayIst);
         }
 
+        // Enforce global 60s cooldown on forced refresh so public callers cannot drain free quota
+        if (forceRefresh && current != null && Duration.between(lastForcedRefreshAt, now).getSeconds() < 60) {
+            return copyWithCacheFlags(current, true, false, null, todayIst);
+        }
+
         synchronized (this) {
             now = Instant.now();
             todayIst = LocalDate.now(IST).toString();
+            LocalDate todayDate = LocalDate.parse(todayIst);
             if (!forceRefresh && cachedResponse != null && Duration.between(cachedAt, now).getSeconds() < cacheTtlSeconds) {
                 return copyWithCacheFlags(cachedResponse, true, false, null, todayIst);
             }
+            if (forceRefresh && cachedResponse != null && Duration.between(lastForcedRefreshAt, now).getSeconds() < 60) {
+                return copyWithCacheFlags(cachedResponse, true, false, null, todayIst);
+            }
             rollDateIfNeeded();
+            RealMatchPersistenceService.QuotaState dbQuota = persistence.getQuota(providerName(), todayDate, maxHitsPerDay);
+            hitsToday.set(Math.max(hitsToday.get(), dbQuota.hitsUsed()));
             if (hitsToday.get() >= maxHitsPerDay) {
                 if (cachedResponse != null) {
                     return copyWithCacheFlags(cachedResponse, true, true,
@@ -131,6 +146,9 @@ public class LiveCricketService implements CricketDataProvider {
                         hitsToday.get(), maxHitsPerDay, 0, 0, 0, false,
                         "Daily free API quota reached for today.", List.of()
                 );
+            }
+            if (forceRefresh) {
+                lastForcedRefreshAt = now;
             }
             return fetchAllPages(now, todayIst);
         }
@@ -218,6 +236,10 @@ public class LiveCricketService implements CricketDataProvider {
             int liveCount = (int) sorted.stream().filter(m -> "LIVE".equals(m.state())).count();
             int todayCount = (int) sorted.stream().filter(RealMatch::isTodayIst).count();
 
+            // Persist real matches + monotonic snapshots into PostgreSQL & sync shared quota counter
+            persistence.syncReportedQuota(providerName(), todayDate, hitsToday.get(), reportedLimit, lastError == null, lastError);
+            int persistedChanges = persistence.persistAndBroadcastUpdates(sorted, now);
+
             LiveCricketResponse built = new LiveCricketResponse(
                     true, providerName(), todayIst, now.toString(), false, lastError != null,
                     hitsToday.get(), reportedLimit, totalAvailable, liveCount, todayCount, false,
@@ -225,8 +247,8 @@ public class LiveCricketService implements CricketDataProvider {
             );
             this.cachedAt = now;
             this.cachedResponse = built;
-            log.info("Synced real cricket matches: pages={}, unique={}, live={}, todayIST={}, hits={}/{}",
-                    pagesFetched, sorted.size(), liveCount, todayCount, hitsToday.get(), reportedLimit);
+            log.info("Synced real cricket matches: pages={}, unique={}, live={}, todayIST={}, newSnapshots={}, hits={}/{}",
+                    pagesFetched, sorted.size(), liveCount, todayCount, persistedChanges, hitsToday.get(), reportedLimit);
             return built;
         } catch (Exception ex) {
             recordFailure();
@@ -270,8 +292,21 @@ public class LiveCricketService implements CricketDataProvider {
         }
         CachedDetail existing = detailCache.get(matchId);
         Instant now = Instant.now();
-        if (existing != null && Duration.between(existing.cachedAt(), now).getSeconds() < Math.max(cacheTtlSeconds, 300L)) {
+        long detailTtl = Math.max(cacheTtlSeconds, 300L);
+        if (existing != null && Duration.between(existing.cachedAt(), now).getSeconds() < detailTtl) {
             RealMatchDetail d = existing.detail();
+            return new RealMatchDetail(
+                    d.id(), d.name(), d.tournament(), d.matchType(), d.state(), d.status(), d.venue(), d.date(),
+                    d.dateTimeGMT(), d.startTimeIst(), d.tossWinner(), d.tossChoice(), d.matchStarted(), d.matchEnded(),
+                    d.bbbEnabled(), d.teams(), d.scores(), d.currentRunRate(), d.target(), d.requiredRunRate(),
+                    d.scorecard(), d.note(), true, hitsToday.get(), maxHitsPerDay
+            );
+        }
+        // Check shared PostgreSQL scorecard cache (survives restarts & shared across instances)
+        Optional<RealMatchDetail> dbCached = persistence.getCachedScorecard(matchId, detailTtl);
+        if (dbCached.isPresent()) {
+            RealMatchDetail d = dbCached.get();
+            detailCache.put(matchId, new CachedDetail(now, d));
             return new RealMatchDetail(
                     d.id(), d.name(), d.tournament(), d.matchType(), d.state(), d.status(), d.venue(), d.date(),
                     d.dateTimeGMT(), d.startTimeIst(), d.tossWinner(), d.tossChoice(), d.matchStarted(), d.matchEnded(),
@@ -379,6 +414,8 @@ public class LiveCricketService implements CricketDataProvider {
                         reportedLimit
                 );
                 detailCache.put(matchId, new CachedDetail(now, detail));
+                persistence.saveScorecardCache(matchId, detail);
+                persistence.syncReportedQuota(providerName(), todayIst, hitsToday.get(), reportedLimit, true, null);
                 return detail;
             } catch (Exception ex) {
                 log.warn("Failed fetching CricketData scorecard for {}: {}", matchId, ex.getMessage());
@@ -388,6 +425,11 @@ public class LiveCricketService implements CricketDataProvider {
     }
 
     private JsonNode executeGetJson(String url) {
+        LocalDate todayIst = LocalDate.now(IST);
+        if (!persistence.tryConsumeQuotaSlot(providerName(), todayIst, maxHitsPerDay)) {
+            log.warn("Shared DB quota reached for {} on {}", providerName(), todayIst);
+            return null;
+        }
         try {
             HttpRequest req = HttpRequest.newBuilder()
                     .uri(URI.create(url))

@@ -53,6 +53,12 @@ public class PredictionService {
         // Acquire the exact same advisory lock used when inserting balls so no late prediction can slip in.
         advisoryLock.lockMatch(matchId);
         MatchEntity match = requireMatch(matchId);
+        if ("REAL".equalsIgnoreCase(match.getSource()) && !match.isBbbEnabled()) {
+            throw ApiException.conflict(
+                    "REAL_BBB_UNAVAILABLE",
+                    "Over-by-over predictions require live ball-by-ball data, which is unavailable for this real match on the current free feed. Try the DEMO arena to test live over predictions."
+            );
+        }
         TargetWindow window = computeWindowInternal(match);
 
         int reqInnings = request.innings();

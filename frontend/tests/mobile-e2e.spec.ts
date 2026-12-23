@@ -7,6 +7,9 @@ test('mobile fan journey: watch, signup, predict, chat, ask, offline reconnect',
   // Scoreboard visible on mobile
   await expect(page.getByText('KrikbuzzLive')).toBeVisible();
 
+  // Default homepage shows real matches tab first
+  await expect(page.getByText('Real Cricket Matches')).toBeVisible();
+
   // Sign up via modal
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.getByRole('button', { name: 'Sign up' }).click();

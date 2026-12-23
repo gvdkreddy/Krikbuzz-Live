@@ -34,7 +34,8 @@ public final class ScorecardModels {
             int wides,
             int noBalls,
             int byes,
-            int legByes
+            int legByes,
+            int penalties
     ) {}
 
     public record FallOfWicket(
