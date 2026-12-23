@@ -1,6 +1,6 @@
 import { describe, expect, it, beforeEach } from 'vitest';
 import { useMatchStore } from './matchStore';
-import type { BallMessage } from '../types/api';
+import type { BallMessage, RealScoreUpdateFrame } from '../types/api';
 
 function makeBall(seq: number, overrides: Partial<BallMessage> = {}): BallMessage {
   return {
@@ -67,5 +67,34 @@ describe('useMatchStore', () => {
     const oldTs = new Date(Date.now() - 120_000).toISOString();
     store.ingestBall(makeBall(10, { createdAt: oldTs }));
     expect(useMatchStore.getState().latencyMs).toBeNull();
+  });
+
+  it('deduplicates and orders real score_update frames and clears on reset', () => {
+    const store = useMatchStore.getState();
+    const mk = (seq: number, status: string): RealScoreUpdateFrame => ({
+      type: 'score_update',
+      source: 'REAL',
+      matchId: 'real-abc',
+      seq,
+      state: 'LIVE',
+      status,
+      scores: [{ runs: 10 * seq, wickets: 1, overs: seq, inning: 'IND Inning 1', runRate: 10 }],
+      currentRunRate: 10,
+      target: null,
+      requiredRunRate: null,
+      fetchedAt: new Date().toISOString(),
+    });
+    store.ingestRealScoreUpdate(mk(2, 'Update 2'));
+    store.ingestRealScoreUpdate(mk(1, 'Update 1'));
+    store.ingestRealScoreUpdate(mk(2, 'Duplicate Update 2'));
+
+    const updates = useMatchStore.getState().realScoreUpdates;
+    expect(updates.map((u) => u.seq)).toEqual([1, 2]);
+    expect(updates[1].status).toBe('Update 2');
+    expect(useMatchStore.getState().lastSeq).toBe(2);
+
+    store.resetMatchData();
+    expect(useMatchStore.getState().realScoreUpdates).toEqual([]);
+    expect(useMatchStore.getState().lastSeq).toBe(0);
   });
 });

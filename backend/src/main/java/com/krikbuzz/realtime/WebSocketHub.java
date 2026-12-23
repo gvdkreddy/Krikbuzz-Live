@@ -96,6 +96,53 @@ public class WebSocketHub {
         }
     }
 
+    public record ReplayFrame(long seq, String json) {}
+
+    public ManagedSession registerAndReplayFrames(
+            WebSocketSession rawSession,
+            String matchId,
+            long since,
+            LongFunction<List<ReplayFrame>> frameReplayLoader
+    ) {
+        ConcurrentWebSocketSessionDecorator decorated = new ConcurrentWebSocketSessionDecorator(
+                rawSession,
+                (int) properties.websocket().sendTimeLimitMs(),
+                properties.websocket().sendBufferSizeLimitBytes(),
+                ConcurrentWebSocketSessionDecorator.OverflowStrategy.TERMINATE
+        );
+        ManagedSession managed = new ManagedSession(rawSession.getId(), matchId, rawSession, decorated);
+
+        // Step 1: Register in BUFFERING mode before loading snapshots from DB.
+        rooms.computeIfAbsent(matchId, k -> new ConcurrentHashMap<>()).put(managed.id, managed);
+        totalConnections.incrementAndGet();
+
+        try {
+            // Step 2 & 3: Send historical frames in ascending order safely under ManagedSession monitor.
+            List<ReplayFrame> frames = frameReplayLoader.apply(since);
+            for (ReplayFrame frame : frames) {
+                managed.sendReplayBall(frame.seq(), frame.json());
+            }
+            // Step 4 & 5: Drain buffered live frames and transition atomically to LIVE mode.
+            managed.flushBufferAndGoLive();
+            broadcastPresence(matchId);
+            return managed;
+        } catch (Exception ex) {
+            log.warn("Failed during WS frame replay for session {} match {}: {}", managed.id, matchId, ex.getMessage());
+            removeSession(matchId, managed.id);
+            closeQuietly(decorated, CloseStatus.SERVER_ERROR);
+            return null;
+        }
+    }
+
+    public void sendPong(String matchId, String sessionId) {
+        ConcurrentHashMap<String, ManagedSession> room = rooms.get(matchId);
+        if (room == null) return;
+        ManagedSession session = room.get(sessionId);
+        if (session != null) {
+            session.deliverControl(new TextMessage("{\"type\":\"pong\"}"));
+        }
+    }
+
     public void removeSession(String matchId, String sessionId) {
         ConcurrentHashMap<String, ManagedSession> room = rooms.get(matchId);
         if (room != null) {

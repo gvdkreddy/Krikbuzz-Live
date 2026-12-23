@@ -217,6 +217,10 @@ public class GeminiAiService implements AiService {
                     "FACTS: " + factsJson + "\n" +
                     "<question>" + sanitizeDataBlock(question) + "</question>";
             String raw = callModelText(config.smartModel(), prompt, config.requestTimeoutMs(), 2);
+            if ((raw == null || raw.isBlank()) && !config.smartModel().equals(config.fastModel())) {
+                log.debug("Smart model {} unavailable; falling back to fast model {}", config.smartModel(), config.fastModel());
+                raw = callModelText(config.fastModel(), prompt, config.requestTimeoutMs(), 1);
+            }
             return raw != null && !raw.isBlank() ? raw.trim() : AiGuards.templateAnswer(intent, facts);
         } catch (Exception ex) {
             return AiGuards.templateAnswer(intent, facts);
@@ -245,6 +249,10 @@ public class GeminiAiService implements AiService {
             String prompt = "Write a concise 2-sentence cricket innings summary and EXACTLY 3 short bullet highlights using ONLY the numbers and names in this facts JSON. Do not invent facts or compute new numbers.\n" +
                     "FACTS: " + factsJson;
             String raw = callModelJson(config.smartModel(), prompt, schema, config.requestTimeoutMs(), 2);
+            if (raw == null && !config.smartModel().equals(config.fastModel())) {
+                log.debug("Smart model {} unavailable for summary; falling back to fast model {}", config.smartModel(), config.fastModel());
+                raw = callModelJson(config.fastModel(), prompt, schema, config.requestTimeoutMs(), 1);
+            }
             if (raw == null) {
                 return AiGuards.templateSummary(facts);
             }

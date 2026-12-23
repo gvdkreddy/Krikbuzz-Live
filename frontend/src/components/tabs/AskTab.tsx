@@ -9,7 +9,7 @@ interface QAEntry {
   answer: string;
 }
 
-const SUGGESTIONS = [
+const DEMO_SUGGESTIONS = [
   'What is the current score?',
   'Who is the top scorer?',
   'Who is the best bowler?',
@@ -18,7 +18,18 @@ const SUGGESTIONS = [
   'Who got out last?',
 ];
 
+const REAL_SUGGESTIONS = [
+  'What is the current score?',
+  'Who is the top scorer?',
+  'Who took the most wickets?',
+  'Who won the toss?',
+  'How many boundaries?',
+  'What happened in the previous over?',
+];
+
 export function AskTab({ matchId }: { matchId: string }) {
+  const isReal = matchId.startsWith('real-');
+  const suggestions = isReal ? REAL_SUGGESTIONS : DEMO_SUGGESTIONS;
   const { user, openAuthModal } = useMatchStore();
   const [question, setQuestion] = useState('');
   const [entries, setEntries] = useState<QAEntry[]>([]);
@@ -92,7 +103,9 @@ export function AskTab({ matchId }: { matchId: string }) {
         <div className="flex items-center gap-2">
           <Sparkles className="h-4 w-4 text-emerald-400" />
           <h3 className="text-sm font-bold">Ask the Match</h3>
-          <span className="ml-auto text-[11px] text-[var(--text-secondary)]">Grounded in live DB facts · 5/min</span>
+          <span className="ml-auto text-[11px] text-[var(--text-secondary)]">
+            {isReal ? 'Verified scorecard & snapshots · 5/min' : 'Grounded in live DB facts · 5/min'}
+          </span>
         </div>
 
         <form onSubmit={handleSubmit} className="flex items-center gap-2">
@@ -128,7 +141,7 @@ export function AskTab({ matchId }: { matchId: string }) {
         </form>
 
         <div className="flex flex-wrap gap-1.5">
-          {SUGGESTIONS.map((s) => (
+          {suggestions.map((s) => (
             <button
               key={s}
               type="button"

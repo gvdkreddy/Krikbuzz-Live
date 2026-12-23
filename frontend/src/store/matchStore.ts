@@ -5,6 +5,7 @@ import type {
   InningsSummaryView,
   LeaderboardResponse,
   LiveCricketResponse,
+  RealScoreUpdateFrame,
   TargetWindow,
   UserView,
 } from '../types/api';
@@ -45,6 +46,7 @@ interface MatchState {
   leaderboard: LeaderboardResponse | null;
   predictionWindow: TargetWindow | null;
   realMatches: LiveCricketResponse | null;
+  realScoreUpdates: RealScoreUpdateFrame[];
   summaries: InningsSummaryView[];
   announcement: string;
   flashEvent: FlashEvent | null;
@@ -70,6 +72,7 @@ interface MatchState {
   setLeaderboard: (lb: LeaderboardResponse) => void;
   setPredictionWindow: (w: TargetWindow) => void;
   setRealMatches: (rm: LiveCricketResponse) => void;
+  ingestRealScoreUpdate: (update: RealScoreUpdateFrame) => void;
   addSummary: (s: InningsSummaryView) => void;
   setSummaries: (list: InningsSummaryView[]) => void;
   addReaction: (emoji: string) => void;
@@ -134,6 +137,7 @@ export const useMatchStore = create<MatchState>((set, get) => ({
   leaderboard: null,
   predictionWindow: null,
   realMatches: null,
+  realScoreUpdates: [],
   summaries: [],
   announcement: '',
   flashEvent: null,
@@ -187,6 +191,7 @@ export const useMatchStore = create<MatchState>((set, get) => ({
       chatMessages: [],
       leaderboard: null,
       predictionWindow: null,
+      realScoreUpdates: [],
       summaries: [],
       announcement: '',
       flashEvent: null,
@@ -271,6 +276,20 @@ export const useMatchStore = create<MatchState>((set, get) => ({
   setLeaderboard: (leaderboard) => set({ leaderboard }),
   setPredictionWindow: (predictionWindow) => set({ predictionWindow }),
   setRealMatches: (realMatches) => set({ realMatches }),
+
+  ingestRealScoreUpdate: (update) =>
+    set((state) => {
+      if (state.realScoreUpdates.some((u) => u.matchId === update.matchId && u.seq === update.seq)) {
+        return state;
+      }
+      const merged = [...state.realScoreUpdates, update]
+        .sort((a, b) => a.seq - b.seq)
+        .slice(-100);
+      return {
+        realScoreUpdates: merged,
+        lastSeq: Math.max(state.lastSeq, update.seq),
+      };
+    }),
 
   addSummary: (summary) =>
     set((state) => {

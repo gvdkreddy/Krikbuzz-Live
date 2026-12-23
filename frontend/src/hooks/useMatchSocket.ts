@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { api } from '../lib/api';
 import { useMatchStore } from '../store/matchStore';
-import type { BallMessage, ChatMessageView, InningsSummaryView, LeaderboardResponse, LiveCricketResponse, TargetWindow } from '../types/api';
+import type { BallMessage, ChatMessageView, InningsSummaryView, LeaderboardResponse, LiveCricketResponse, RealScoreUpdateFrame, TargetWindow } from '../types/api';
 
 /**
  * Manages the native WebSocket connection to /ws?matchId=<id>&since=<seq>.
@@ -43,12 +43,16 @@ export function useMatchSocket(matchId: string) {
       reconnectTimerRef.current = window.setTimeout(connect, baseMs + jitterMs);
     };
 
+    const isRealMatch = matchId.startsWith('real-');
+
     const backfillGap = async (fromSeq: number) => {
-      if (gapFetchingRef.current) return;
+      if (gapFetchingRef.current || closedIntentionallyRef.current || isRealMatch) return;
       gapFetchingRef.current = true;
       try {
         const res = await api.getBalls(matchId, fromSeq);
-        useMatchStore.getState().ingestBalls(res.balls);
+        if (!closedIntentionallyRef.current) {
+          useMatchStore.getState().ingestBalls(res.balls);
+        }
       } catch {
         // retry on next ball or reconnect
       } finally {
@@ -107,6 +111,8 @@ export function useMatchSocket(matchId: string) {
             s.addReaction(String(data.emoji));
           } else if (data.type === 'real_matches' && data.data) {
             s.setRealMatches(data.data as LiveCricketResponse);
+          } else if (data.type === 'score_update' && typeof data.seq === 'number') {
+            s.ingestRealScoreUpdate(data as RealScoreUpdateFrame);
           }
         } catch {
           // ignore malformed frame

@@ -67,24 +67,38 @@ public class KrikbuzzWebSocketHandler extends TextWebSocketHandler {
         session.getAttributes().put("matchId", matchId);
         final long finalSince = since;
         if ("REAL".equalsIgnoreCase(matchEntity.getSource())) {
-            // Real match: replay persisted score snapshots (never fake balls!), then join live room
-            hub.registerAndReplay(session, matchId, finalSince, s -> java.util.List.of());
-            var snapshots = realPersistence.getLatestSnapshotsSince(matchId, finalSince);
-            for (var snap : snapshots) {
-                try {
-                    String json = jsonMapper.writeValueAsString(Map.of(
-                            "type", "score_update",
-                            "source", "REAL",
-                            "matchId", matchId,
-                            "seq", snap.get("seq"),
-                            "state", snap.getOrDefault("state", ""),
-                            "status", snap.getOrDefault("status_text", ""),
-                            "scoresJson", snap.getOrDefault("scores_json", "[]"),
-                            "fetchedAt", String.valueOf(snap.get("fetched_at"))
-                    ));
-                    session.sendMessage(new TextMessage(json));
-                } catch (Exception ignored) {}
-            }
+            // Real match: replay persisted score snapshots inside buffering mode (never fake balls!), then go live.
+            hub.registerAndReplayFrames(session, matchId, finalSince, s -> {
+                var snapshots = realPersistence.getLatestSnapshotsSince(matchId, s);
+                java.util.List<WebSocketHub.ReplayFrame> frames = new java.util.ArrayList<>(snapshots.size());
+                for (var snap : snapshots) {
+                    try {
+                        long seq = ((Number) snap.get("seq")).longValue();
+                        Object parsedScores;
+                        try {
+                            parsedScores = jsonMapper.readTree(String.valueOf(snap.getOrDefault("scores_json", "[]")));
+                        } catch (Exception parseEx) {
+                            parsedScores = java.util.List.of();
+                        }
+                        java.util.Map<String, Object> payload = new java.util.LinkedHashMap<>();
+                        payload.put("type", "score_update");
+                        payload.put("source", "REAL");
+                        payload.put("matchId", matchId);
+                        payload.put("seq", seq);
+                        payload.put("state", snap.getOrDefault("state", ""));
+                        payload.put("status", snap.getOrDefault("status_text", ""));
+                        payload.put("scores", parsedScores);
+                        payload.put("currentRunRate", snap.get("current_rr"));
+                        payload.put("target", snap.get("target"));
+                        payload.put("requiredRunRate", snap.get("required_rr"));
+                        payload.put("fetchedAt", String.valueOf(snap.get("fetched_at")));
+                        frames.add(new WebSocketHub.ReplayFrame(seq, jsonMapper.writeValueAsString(payload)));
+                    } catch (Exception ex) {
+                        log.debug("Skipping malformed snapshot during WS replay for {}: {}", matchId, ex.getMessage());
+                    }
+                }
+                return frames;
+            });
             return;
         }
         hub.registerAndReplay(session, matchId, finalSince, s -> matchService.getBallsSince(matchId, s));
@@ -95,9 +109,10 @@ public class KrikbuzzWebSocketHandler extends TextWebSocketHandler {
         // Read-only socket: ignore client frames (respond to minimal client ping text if sent)
         String payload = message.getPayload();
         if ("\"ping\"".equals(payload) || "ping".equals(payload)) {
-            try {
-                session.sendMessage(new TextMessage("{\"type\":\"pong\"}"));
-            } catch (Exception ignored) {}
+            Object matchId = session.getAttributes().get("matchId");
+            if (matchId instanceof String id) {
+                hub.sendPong(id, session.getId());
+            }
         }
     }
 

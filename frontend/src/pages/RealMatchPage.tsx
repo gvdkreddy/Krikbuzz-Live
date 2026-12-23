@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowLeft,
@@ -48,6 +48,7 @@ const REAL_TABS: { id: RealTabId; label: string; icon: typeof Radio }[] = [
 ];
 
 export function RealMatchPage() {
+  const navigate = useNavigate();
   const { matchId = '', tab } = useParams();
   const externalId = matchId.startsWith('real-') ? matchId.slice(5) : matchId;
   const internalMatchId = matchId.startsWith('real-') ? matchId : `real-${matchId}`;
@@ -57,7 +58,18 @@ export function RealMatchPage() {
   const [activeTab, setActiveTab] = useState<RealTabId>(initialTab);
   const [selectedInnings, setSelectedInnings] = useState(0);
 
-  const { connectionState, presenceCount, theme, toggleTheme, user, logout, openAuthModal, resetMatchData } =
+  const selectTab = (next: RealTabId) => {
+    setActiveTab(next);
+    navigate(`/match/real-${externalId}/${next}`, { replace: true });
+  };
+
+  useEffect(() => {
+    if (tab && REAL_TABS.some((t) => t.id === tab)) {
+      setActiveTab(tab as RealTabId);
+    }
+  }, [tab]);
+
+  const { connectionState, presenceCount, realScoreUpdates, theme, toggleTheme, user, logout, openAuthModal, resetMatchData } =
     useMatchStore();
 
   useEffect(() => {
@@ -81,8 +93,46 @@ export function RealMatchPage() {
   });
 
   const d = detailQuery.data;
-  const snapshots = snapshotsQuery.data?.snapshots ?? [];
-  const isLive = d?.state === 'LIVE';
+  const restSnapshots = snapshotsQuery.data?.snapshots ?? [];
+  // Merge REST persisted snapshots with live WebSocket score_update frames (deduped by seq)
+  const snapshotMap = new Map<number, { seq: number; state: string; status: string; scores: RealScore[]; fetchedAt: string; fromWs: boolean }>();
+  for (const s of restSnapshots) {
+    let parsed: RealScore[] = [];
+    try {
+      parsed = JSON.parse(s.scores_json) as RealScore[];
+    } catch {
+      parsed = [];
+    }
+    snapshotMap.set(s.seq, {
+      seq: s.seq,
+      state: s.state,
+      status: s.status_text || 'Status unavailable',
+      scores: parsed,
+      fetchedAt: s.fetched_at,
+      fromWs: false,
+    });
+  }
+  for (const u of realScoreUpdates) {
+    if (u.matchId === internalMatchId) {
+      snapshotMap.set(u.seq, {
+        seq: u.seq,
+        state: u.state,
+        status: u.status || 'Status unavailable',
+        scores: Array.isArray(u.scores) ? u.scores : [],
+        fetchedAt: u.fetchedAt,
+        fromWs: true,
+      });
+    }
+  }
+  const mergedSnapshots = Array.from(snapshotMap.values()).sort((a, b) => b.seq - a.seq);
+  const latestLiveSnap = mergedSnapshots.length > 0 ? mergedSnapshots[0] : null;
+  const effectiveScores = (latestLiveSnap && latestLiveSnap.fromWs && latestLiveSnap.scores.length > 0)
+    ? latestLiveSnap.scores
+    : (d?.scores ?? []);
+  const effectiveStatus = (latestLiveSnap && latestLiveSnap.fromWs && latestLiveSnap.status)
+    ? latestLiveSnap.status
+    : (d?.status || 'Status unavailable');
+  const isLive = (latestLiveSnap?.fromWs ? latestLiveSnap.state : d?.state) === 'LIVE';
   const freshness = d?.freshness ?? (isLive ? 'LIVE' : 'COMPLETED');
 
   const statusBadgeClass =
@@ -239,8 +289,8 @@ export function RealMatchPage() {
                 {/* Scores row */}
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-1.5 border-t border-[var(--border-subtle)]">
                   <div className="space-y-0.5">
-                    {d.scores.length > 0 ? (
-                      d.scores.map((s, idx) => (
+                    {effectiveScores.length > 0 ? (
+                      effectiveScores.map((s, idx) => (
                         <div key={idx} className="flex items-baseline gap-2.5 text-sm sm:text-base font-mono tabular-nums">
                           <span className="font-sans text-xs text-[var(--text-secondary)] min-w-[120px] truncate">{s.inning}</span>
                           <strong className="text-lg sm:text-xl font-bold font-[var(--font-display)]">{s.runs}/{s.wickets}</strong>
@@ -270,7 +320,14 @@ export function RealMatchPage() {
 
                 {/* Status / Toss / Updated */}
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-1 border-t border-[var(--border-subtle)]">
-                  <span className="font-semibold text-emerald-400">{d.status || 'Status unavailable'}</span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold text-emerald-400">{effectiveStatus}</span>
+                    {d.matchWinner && (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-400/15 text-amber-300 border border-amber-400/30">
+                        Winner: {d.matchWinner}
+                      </span>
+                    )}
+                  </div>
                   <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--text-secondary)]">
                     <span>Toss: {d.tossWinner ? `${d.tossWinner} (${d.tossChoice || '—'})` : 'Unavailable'}</span>
                     {d.fetchedAt && <span>Updated {new Date(d.fetchedAt).toLocaleTimeString()}</span>}
@@ -296,7 +353,7 @@ export function RealMatchPage() {
                 role="tab"
                 type="button"
                 aria-selected={selected}
-                onClick={() => setActiveTab(t.id)}
+                onClick={() => selectTab(t.id)}
                 className={`min-h-[46px] px-4 inline-flex items-center gap-2 text-sm font-semibold border-b-2 transition ${
                   selected ? 'border-emerald-400 text-emerald-400' : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
@@ -482,43 +539,42 @@ export function RealMatchPage() {
           </div>
         )}
 
-        {/* UPDATES TAB (persisted real score snapshots, never fake balls) */}
+        {/* UPDATES TAB (persisted real score snapshots merged with live WS score_update frames) */}
         {activeTab === 'updates' && (
           <div className="space-y-3">
-            {snapshots.length === 0 ? (
+            {mergedSnapshots.length === 0 ? (
               <div className="surface-card rounded-2xl p-8 text-center text-sm text-[var(--text-secondary)]">
                 No persisted score updates recorded yet for this match.
               </div>
             ) : (
-              [...snapshots].reverse().map((s) => {
-                let parsedScores: RealScore[] = [];
-                try {
-                  parsedScores = JSON.parse(s.scores_json) as RealScore[];
-                } catch {
-                  parsedScores = [];
-                }
-                return (
-                  <article key={s.seq} className="surface-card rounded-2xl p-4 space-y-2">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-mono font-bold text-emerald-400">Snapshot #{s.seq} · {s.state}</span>
-                      <span className="text-[var(--text-secondary)] tabular-nums">
-                        {new Date(s.fetched_at).toLocaleString()}
-                      </span>
+              mergedSnapshots.map((s) => (
+                <article key={s.seq} className="surface-card rounded-2xl p-4 space-y-2">
+                  <div className="flex items-center justify-between text-xs gap-2">
+                    <span className="font-mono font-bold text-emerald-400 inline-flex items-center gap-1.5">
+                      Snapshot #{s.seq} · {s.state}
+                      {s.fromWs && (
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[9px] uppercase tracking-wider">
+                          WS Live
+                        </span>
+                      )}
+                    </span>
+                    <span className="text-[var(--text-secondary)] tabular-nums">
+                      {new Date(s.fetchedAt).toLocaleString()}
+                    </span>
+                  </div>
+                  <p className="text-sm font-semibold">{s.status}</p>
+                  {s.scores.length > 0 && (
+                    <div className="space-y-1 text-xs font-mono tabular-nums pt-1 border-t border-[var(--border-subtle)]">
+                      {s.scores.map((sc, i) => (
+                        <div key={i} className="flex justify-between">
+                          <span className="font-sans text-[var(--text-secondary)]">{sc.inning}</span>
+                          <strong>{sc.runs}/{sc.wickets} ({sc.overs} ov)</strong>
+                        </div>
+                      ))}
                     </div>
-                    <p className="text-sm font-semibold">{s.status_text || 'Status unavailable'}</p>
-                    {parsedScores.length > 0 && (
-                      <div className="space-y-1 text-xs font-mono tabular-nums pt-1 border-t border-[var(--border-subtle)]">
-                        {parsedScores.map((sc, i) => (
-                          <div key={i} className="flex justify-between">
-                            <span className="font-sans text-[var(--text-secondary)]">{sc.inning}</span>
-                            <strong>{sc.runs}/{sc.wickets} ({sc.overs} ov)</strong>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </article>
-                );
-              })
+                  )}
+                </article>
+              ))
             )}
           </div>
         )}
@@ -623,7 +679,7 @@ export function RealMatchPage() {
                 role="tab"
                 type="button"
                 aria-selected={selected}
-                onClick={() => setActiveTab(t.id)}
+                onClick={() => selectTab(t.id)}
                 className={`min-h-[54px] flex-1 min-w-[60px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition ${
                   selected ? 'text-emerald-400' : 'text-[var(--text-secondary)]'
                 }`}

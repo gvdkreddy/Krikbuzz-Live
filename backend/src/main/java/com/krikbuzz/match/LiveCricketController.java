@@ -40,7 +40,8 @@ public class LiveCricketController {
         if (refresh) {
             String ip = http.getHeader("X-Forwarded-For");
             ip = (ip != null && !ip.isBlank()) ? ip.split(",")[0].trim() : http.getRemoteAddr();
-            allowForce = rateLimiter.tryAcquire("cricket-refresh:" + ip, 2, 60).allowed();
+            // Strictly throttle public forced refreshes to 1 per 2 minutes per IP to protect provider quota
+            allowForce = rateLimiter.tryAcquire("cricket-refresh:" + ip, 1, 120).allowed();
         }
         return ResponseEntity.ok(provider.fetchCurrentMatches(allowForce));
     }

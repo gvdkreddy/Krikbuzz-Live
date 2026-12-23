@@ -385,3 +385,17 @@ export interface RealSnapshotRow {
   required_rr: number | null;
   fetched_at: string;
 }
+
+export interface RealScoreUpdateFrame {
+  type: 'score_update';
+  source: 'REAL';
+  matchId: string;
+  seq: number;
+  state: string;
+  status: string;
+  scores: RealScore[];
+  currentRunRate: number | null;
+  target: number | null;
+  requiredRunRate: number | null;
+  fetchedAt: string;
+}
