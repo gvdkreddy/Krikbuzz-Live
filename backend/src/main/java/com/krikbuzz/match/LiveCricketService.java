@@ -123,9 +123,10 @@ public class LiveCricketService implements CricketDataProvider {
         return quotaManager.buildSnapshot(
                 providerName(), isConfigured(), false,
                 maxHitsPerDay, 30, FREE_CAPABILITIES, PAID_EXCLUDED,
-                "Daily reset (100 hits/day free; 90-hit safety cap enforced)",
+                "Daily IST reset (100 hits/day free; 90-hit safety cap enforced)",
                 "https://cricketdata.org/pricing/",
-                "Free tier has no ball-by-ball feed (bbbEnabled: false); uncached match_scorecard costs ~10 hits."
+                "Free tier has no ball-by-ball feed (bbbEnabled: false); uncached match_scorecard costs ~10 hits.",
+                IST
         );
     }
 
@@ -295,7 +296,7 @@ public class LiveCricketService implements CricketDataProvider {
             } catch (Exception dbEx) {
                 log.warn("Transient DB error persisting real matches (preserving last-known-good cache): {}", dbEx.getMessage());
             }
-            quotaManager.recordSuccess(providerName(), 0L, hitsToday.get(), reportedLimit);
+            quotaManager.recordSuccess(providerName(), -1L, hitsToday.get(), reportedLimit, IST);
 
             LiveCricketResponse built = new LiveCricketResponse(
                     true, providerName(), todayIst, now.toString(), false, lastError != null,
@@ -539,11 +540,12 @@ public class LiveCricketService implements CricketDataProvider {
     }
 
     private JsonNode executeGetJson(String url) {
-        LocalDate todayIst = LocalDate.now(IST);
-        if (!persistence.tryConsumeQuotaSlot(providerName(), todayIst, maxHitsPerDay)) {
-            log.warn("Shared DB quota reached for {} on {}", providerName(), todayIst);
+        // Unified atomic quota reservation (shared DB daily + sliding-window minute guard + cooldown)
+        if (!quotaManager.tryReserve(providerName(), maxHitsPerDay, minuteLimit(), IST)) {
+            log.warn("Quota/cooldown guard blocked outbound call for {}", providerName());
             return null;
         }
+        long t0 = System.currentTimeMillis();
         try {
             HttpRequest req = HttpRequest.newBuilder()
                     .uri(URI.create(url))
@@ -551,6 +553,7 @@ public class LiveCricketService implements CricketDataProvider {
                     .GET()
                     .build();
             HttpResponse<String> res = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+            long latency = System.currentTimeMillis() - t0;
             hitsToday.incrementAndGet();
             if (res.statusCode() == 429) {
                 long retryAfter = ProviderQuotaManager.parseRetryAfterSeconds(res.headers().firstValue("Retry-After").orElse(""));
@@ -562,6 +565,7 @@ public class LiveCricketService implements CricketDataProvider {
                 log.warn("CricketData.org returned HTTP {}", res.statusCode());
                 return null;
             }
+            quotaManager.recordSuccess(providerName(), latency, null, maxHitsPerDay, IST);
             return jsonMapper.readTree(res.body());
         } catch (Exception ex) {
             quotaManager.recordFailure(providerName(), 0, ex.getMessage(), 0L);

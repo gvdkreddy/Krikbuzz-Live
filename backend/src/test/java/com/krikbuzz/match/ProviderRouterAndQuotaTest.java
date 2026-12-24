@@ -71,6 +71,56 @@ class ProviderRouterAndQuotaTest {
     }
 
     @Test
+    void quotaManagerPreventsConcurrentOverReservationAndNeverDecreasesUsage() throws Exception {
+        ProviderQuotaManager qm = new ProviderQuotaManager(null, new InMemorySlidingWindowRateLimiter());
+        int threads = 20;
+        int limit = 5;
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(threads);
+        var latch = new java.util.concurrent.CountDownLatch(1);
+        var granted = new java.util.concurrent.atomic.AtomicInteger(0);
+        List<java.util.concurrent.Future<?>> futures = new ArrayList<>();
+        for (int i = 0; i < threads; i++) {
+            futures.add(pool.submit(() -> {
+                try {
+                    latch.await();
+                    if (qm.tryReserve("conc-prov", limit, 100, java.time.ZoneId.of("Asia/Kolkata"))) {
+                        granted.incrementAndGet();
+                    }
+                } catch (InterruptedException ignored) {}
+            }));
+        }
+        latch.countDown();
+        for (var f : futures) f.get();
+        pool.shutdownNow();
+
+        assertEquals(limit, granted.get(), "Exactly 5 of 20 concurrent reservations must succeed");
+        // Provider reporting a lower figure must NEVER reduce local dailyUsed!
+        qm.recordSuccess("conc-prov", 42L, 2, limit, java.time.ZoneId.of("Asia/Kolkata"));
+        var snap = qm.buildSnapshot("conc-prov", true, false, limit, 100,
+                EnumSet.of(ProviderCapability.LIVE_SCORE), List.of(), "Daily IST", "", "",
+                java.time.ZoneId.of("Asia/Kolkata"));
+        assertEquals(limit, snap.dailyUsed());
+        assertEquals(0, snap.dailyRemaining());
+        assertEquals("QUOTA_EXHAUSTED", snap.status());
+        assertEquals(42L, snap.avgLatencyMs());
+    }
+
+    @Test
+    void quotaManagerResetsDailyCounterWhenDayChanges() {
+        ProviderQuotaManager qm = new ProviderQuotaManager(null, new InMemorySlidingWindowRateLimiter());
+        var ist = java.time.ZoneId.of("Asia/Kolkata");
+        assertTrue(qm.tryReserve("roll-prov", 1, 10, ist));
+        assertFalse(qm.tryReserve("roll-prov", 1, 10, ist));
+        // Simulate midnight rollover via ProviderState directly
+        ProviderQuotaManager.ProviderState s = new ProviderQuotaManager.ProviderState();
+        s.localDailyUsed.set(1);
+        s.localDayUtc = LocalDate.now(ist).minusDays(1);
+        s.rollDayIfNeeded(ist);
+        assertEquals(0, s.localDailyUsed.get());
+        assertEquals(LocalDate.now(ist), s.localDayUtc);
+    }
+
+    @Test
     void parsesBigBallsDataFreeMatchPayloadWithoutClaimingBbb() throws Exception {
         String json = """
                 {

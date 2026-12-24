@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -52,8 +53,8 @@ public class ProviderQuotaManager {
         final AtomicLong latencySamples = new AtomicLong(0);
         final AtomicInteger consecutiveFailures = new AtomicInteger(0);
 
-        synchronized void rollUtcDayIfNeeded() {
-            LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        synchronized void rollDayIfNeeded(ZoneId resetZone) {
+            LocalDate today = LocalDate.now(resetZone);
             if (!today.equals(localDayUtc)) {
                 localDayUtc = today;
                 localDailyUsed.set(0);
@@ -80,9 +81,13 @@ public class ProviderQuotaManager {
     }
 
     public boolean canRequest(String provider, int dailyLimit, int minuteLimit) {
+        return canRequest(provider, dailyLimit, minuteLimit, ZoneOffset.UTC);
+    }
+
+    public boolean canRequest(String provider, int dailyLimit, int minuteLimit, ZoneId resetZone) {
         if (dailyLimit <= 0) return true; // Unlimited (e.g., offline archive)
         ProviderState s = state(provider);
-        s.rollUtcDayIfNeeded();
+        s.rollDayIfNeeded(resetZone);
         if (Instant.now().isBefore(s.cooldownUntil)) {
             return false;
         }
@@ -94,10 +99,17 @@ public class ProviderQuotaManager {
     }
 
     public boolean tryReserve(String provider, int dailyLimit, int minuteLimit) {
+        return tryReserve(provider, dailyLimit, minuteLimit, ZoneOffset.UTC);
+    }
+
+    public synchronized boolean tryReserve(String provider, int dailyLimit, int minuteLimit, ZoneId resetZone) {
         if (dailyLimit <= 0) return true;
         ProviderState s = state(provider);
-        s.rollUtcDayIfNeeded();
+        s.rollDayIfNeeded(resetZone);
         if (Instant.now().isBefore(s.cooldownUntil)) {
+            return false;
+        }
+        if (s.localDailyUsed.get() >= dailyLimit) {
             return false;
         }
         if (!rateLimiter.tryAcquire("provider-min:" + provider, Math.max(1, minuteLimit), 60).allowed()) {
@@ -106,7 +118,9 @@ public class ProviderQuotaManager {
         }
         boolean dbAllowed;
         try {
-            dbAllowed = persistence.tryConsumeQuotaSlot(provider, s.localDayUtc, dailyLimit);
+            dbAllowed = persistence != null
+                    ? persistence.tryConsumeQuotaSlot(provider, s.localDayUtc, dailyLimit)
+                    : (s.localDailyUsed.get() < dailyLimit);
         } catch (Exception ex) {
             // DB transient failure: enforce local daily guard cleanly rather than crashing
             log.debug("Quota DB check failed for {}, using local guard: {}", provider, ex.getMessage());
@@ -122,8 +136,12 @@ public class ProviderQuotaManager {
     }
 
     public void recordSuccess(String provider, long latencyMs, Integer reportedDailyUsed, Integer reportedDailyLimit) {
+        recordSuccess(provider, latencyMs, reportedDailyUsed, reportedDailyLimit, ZoneOffset.UTC);
+    }
+
+    public void recordSuccess(String provider, long latencyMs, Integer reportedDailyUsed, Integer reportedDailyLimit, ZoneId resetZone) {
         ProviderState s = state(provider);
-        s.rollUtcDayIfNeeded();
+        s.rollDayIfNeeded(resetZone);
         s.consecutiveFailures.set(0);
         s.cooldownUntil = Instant.EPOCH;
         s.lastSuccessAt = Instant.now();
@@ -133,10 +151,13 @@ public class ProviderQuotaManager {
             s.latencySamples.incrementAndGet();
         }
         if (reportedDailyUsed != null) {
-            s.localDailyUsed.set(Math.max(s.localDailyUsed.get(), reportedDailyUsed));
+            // Never allow a provider-reported figure to accidentally reduce local usage
+            s.localDailyUsed.accumulateAndGet(reportedDailyUsed, Math::max);
             try {
-                int lim = reportedDailyLimit != null ? reportedDailyLimit : Math.max(reportedDailyUsed, 1);
-                persistence.syncReportedQuota(provider, s.localDayUtc, s.localDailyUsed.get(), lim, true, null);
+                if (persistence != null) {
+                    int lim = reportedDailyLimit != null ? reportedDailyLimit : Math.max(s.localDailyUsed.get(), 1);
+                    persistence.syncReportedQuota(provider, s.localDayUtc, s.localDailyUsed.get(), lim, true, null);
+                }
             } catch (Exception ex) {
                 log.debug("Skipping DB quota sync for {}: {}", provider, ex.getMessage());
             }
@@ -174,8 +195,25 @@ public class ProviderQuotaManager {
             String docsUrl,
             String limitations
     ) {
+        return buildSnapshot(provider, configured, archiveOnly, dailyLimit, minuteLimit,
+                capabilities, paidOnlyExcluded, resetPolicy, docsUrl, limitations, ZoneOffset.UTC);
+    }
+
+    public ProviderHealthSnapshot buildSnapshot(
+            String provider,
+            boolean configured,
+            boolean archiveOnly,
+            int dailyLimit,
+            int minuteLimit,
+            Set<ProviderCapability> capabilities,
+            java.util.List<String> paidOnlyExcluded,
+            String resetPolicy,
+            String docsUrl,
+            String limitations,
+            ZoneId resetZone
+    ) {
         ProviderState s = state(provider);
-        s.rollUtcDayIfNeeded();
+        s.rollDayIfNeeded(resetZone);
         int dbUsed = dailyLimit > 0 ? readDbDailyUsedSafe(provider, s.localDayUtc, dailyLimit) : 0;
         int used = Math.max(s.localDailyUsed.get(), dbUsed);
         int remaining = dailyLimit > 0 ? Math.max(0, dailyLimit - used) : -1;
@@ -209,6 +247,7 @@ public class ProviderQuotaManager {
     }
 
     private int readDbDailyUsedSafe(String provider, LocalDate dateUtc, int defaultLimit) {
+        if (persistence == null) return 0;
         try {
             return persistence.getQuota(provider, dateUtc, defaultLimit).hitsUsed();
         } catch (Exception ex) {

@@ -255,6 +255,21 @@ java -jar target/krikbuzz-live-backend-1.0.0.jar
 
 ---
 
+### Option 3 — Cloud Deployment (Neon + Upstash + Render + Vercel, Free Tiers)
+
+1. **Neon PostgreSQL (free, SSL):** Create project → copy JDBC URL (`jdbc:postgresql://<host>/neondb?sslmode=require`), username, and password. Flyway (`V1–V3`) migrates automatically on boot (no destructive reset). Keep `DB_POOL_MAX=8` on free tier.
+2. **Upstash Redis (optional, free):** Create database → copy TLS URL (`rediss://default:<password>@<host>:6379`) into `REDIS_URL` and set `SPRING_PROFILES_ACTIVE=prod,redis`.
+3. **Render Backend (via [render.yaml](render.yaml)):** Connect GitHub repo → Blueprint automatically configures `healthCheckPath: /api/health`, `DB_*`, `REDIS_URL`, `JWT_SECRET` (`generateValue: true`), `ADMIN_*`, `GEMINI_*`, and all free cricket providers (`BIGBALLSDATA_API_KEY`, `CRICKETDATA_API_KEY`, `CRICKET_DATABASE_API_KEY`).
+4. **Vercel Frontend (optional split-origin):** Import repo with Root Directory = `frontend` ([frontend/vercel.json](frontend/vercel.json) handles SPA deep-link rewrites). Set:
+   - `VITE_API_BASE_URL=https://<your-render-service>.onrender.com`
+   - `VITE_WS_BASE_URL=wss://<your-render-service>.onrender.com`
+   Then set `APP_ALLOWED_ORIGINS=https://<your-app>.vercel.app` on Render so CORS and WebSocket origin checks allow Vercel.
+5. **UptimeRobot (optional keep-alive):** Monitor `GET https://<your-render-service>.onrender.com/api/health` every `5–10` minutes. `/api/health` returns exact `{"status":"ok"}` with zero DB or cricket API quota usage. *(Free tiers may still experience occasional restarts or cold starts; this does not guarantee 100% uptime.)*
+6. **Verify Deployed Link:**
+   - `curl https://<render-url>/api/health` → `{"status":"ok"}`
+   - `curl https://<render-url>/api/providers/health` → verify `freeTierOnly: true` and no leaked keys
+   - `node load-test/load-test.mjs https://<render-url> 50 30`
+
 ## Environment Variables
 
 Copy [.env.example](.env.example) to `.env` (git-ignored). Secrets are never committed or sent to the frontend.
@@ -297,7 +312,7 @@ node load-test/load-test.mjs http://localhost:8080 50 15
 
 | Verification | Actual Measured Result |
 |---|---|
-| Backend `./mvnw test -B` | **29/29 PASS** (`ScoringEngineTest`, `PredictionRulesTest`, `LocalModerationFilterTest`, `SlidingWindowRateLimiterTest`, `AiGuardsTest`, `SeededMatchScriptTest`, `LiveCricketServiceTest`, `ProviderRouterAndQuotaTest`, `WebSocketHubConcurrencyTest`) |
+| Backend `./mvnw test -B` | **31/31 PASS** (`ScoringEngineTest`, `PredictionRulesTest`, `LocalModerationFilterTest`, `SlidingWindowRateLimiterTest`, `AiGuardsTest`, `SeededMatchScriptTest`, `LiveCricketServiceTest`, `ProviderRouterAndQuotaTest` incl. 20-thread concurrency & IST rollover, `WebSocketHubConcurrencyTest`) |
 | Frontend `npm run test && npm run build` | **4/4 Vitest PASS**, strict `tsc -b` + Vite build PASS (`index-DoWFC7x4.js`) |
 | 50-client WS Load Test (`15s`, 10 forced reconnects) | **PASS** — `60` connections opened, `300` balls delivered, **`0` gaps, `0` duplicates, `0` order violations**, latency **`min 3 ms · p50 5 ms · p95 8 ms · p99 9 ms · max 9 ms`** |
 | Live Multi-Provider & Observability Checks | `/api/providers/health` `200` (`freeTierOnly: true`, `secret leak check: PASS`), `/api/admin/providers` `401` unauth / `200` admin, `/api/historical/player/joe-root/stats` `503 PROVIDER_UNCONFIGURED`, `/api/live-cricket` `200` (`25` matches on `2026-12-24 IST`) |

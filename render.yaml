@@ -1,6 +1,9 @@
 # Render Blueprint — 100% Free Tier (No Credit Card Required)
-# Pair with Neon.tech free PostgreSQL (no card, does not expire)
-# and optional Upstash free Redis (no card) + CricketData.org free key (no card).
+# Pair with:
+#   - Neon.tech free PostgreSQL (no card, SSL required)
+#   - Upstash free Redis (optional, no card; set SPRING_PROFILES_ACTIVE=prod,redis)
+#   - Free cricket API keys (CricketData.org / BigBallsData / Cricket Database)
+#   - Optional Vercel frontend (set APP_ALLOWED_ORIGINS=https://<your-app>.vercel.app)
 services:
   - type: web
     name: krikbuzz-live
@@ -10,10 +13,11 @@ services:
     envVars:
       - key: PORT
         value: "8080"
+      # Change to "prod,redis" once REDIS_URL (Upstash) is configured
       - key: SPRING_PROFILES_ACTIVE
         value: "prod"
       - key: APP_ALLOWED_ORIGINS
-        sync: false # Optional extra origins; RENDER_EXTERNAL_URL is auto-trusted for WS
+        sync: false # Required if hosting frontend separately on Vercel: https://your-app.vercel.app
       - key: JAVA_OPTS
         value: "-XX:+UseSerialGC -Xmx350m -Xss512k"
       - key: DB_URL
@@ -22,20 +26,42 @@ services:
         sync: false
       - key: DB_PASSWORD
         sync: false
+      - key: DB_POOL_MAX
+        value: "8"
+      - key: REDIS_URL
+        sync: false # Optional Upstash rediss://default:<password>@<host>:6379
       - key: JWT_SECRET
         generateValue: true
       - key: ADMIN_EMAIL
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
+      - key: ADMIN_NAME
+        value: "Match Admin"
       - key: SIMULATOR_ENABLED
         value: "true"
       - key: SIMULATOR_INTERVAL_MS
         value: "2500"
+      # Multi-provider FREE cricket APIs (no paid endpoints ever called)
+      - key: CRICKET_PROVIDER_PRIMARY
+        value: ""
+      - key: CRICKET_PROVIDER_SECONDARY
+        value: ""
+      - key: CRICKET_PROVIDER_FAILOVER_ENABLED
+        value: "true"
+      - key: BIGBALLSDATA_API_KEY
+        sync: false # Optional free key: 1,000-2,000 req/day
       - key: CRICKETDATA_API_KEY
-        sync: false # Optional free key from https://cricketdata.org (no card)
+        sync: false # Optional free key: 100 hits/day
       - key: CRICKETDATA_CACHE_SECONDS
-        value: "180"
+        value: "300"
+      - key: CRICKETDATA_POLL_INTERVAL_MS
+        value: "300000"
+      - key: CRICKETDATA_MAX_HITS_PER_DAY
+        value: "90"
+      - key: CRICKET_DATABASE_API_KEY
+        sync: false # Optional free key: 50 calls/day (historical results & player stats only)
+      # Gemini AI (server-side only)
       - key: GEMINI_API_KEY
         sync: false # Optional free Google AI Studio key
       - key: GEMINI_FAST_MODEL

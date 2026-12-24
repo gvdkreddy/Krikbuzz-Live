@@ -67,8 +67,18 @@ export function useMatchSocket(matchId: string) {
         return;
       }
       const lastSeq = useMatchStore.getState().lastSeq;
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const url = `${protocol}//${window.location.host}/ws?matchId=${encodeURIComponent(matchId)}&since=${lastSeq}`;
+      const wsOverride = (import.meta.env.VITE_WS_BASE_URL ?? '').replace(/\/+$/, '');
+      const apiOverride = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
+      let wsOrigin: string;
+      if (wsOverride) {
+        wsOrigin = wsOverride;
+      } else if (apiOverride) {
+        wsOrigin = apiOverride.replace(/^http/i, 'ws');
+      } else {
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        wsOrigin = `${protocol}//${window.location.host}`;
+      }
+      const url = `${wsOrigin}/ws?matchId=${encodeURIComponent(matchId)}&since=${lastSeq}`;
 
       const ws = new WebSocket(url);
       wsRef.current = ws;
