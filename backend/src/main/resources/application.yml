@@ -91,8 +91,20 @@ app:
     moderation-timeout-ms: ${GEMINI_MODERATION_TIMEOUT_MS:1500}
     commentary-batch-size: ${GEMINI_COMMENTARY_BATCH_SIZE:20}
     request-timeout-ms: ${GEMINI_REQUEST_TIMEOUT_MS:12000}
+  cricket:
+    primary-provider: ${CRICKET_PROVIDER_PRIMARY:}
+    secondary-provider: ${CRICKET_PROVIDER_SECONDARY:}
+    failover-enabled: ${CRICKET_PROVIDER_FAILOVER_ENABLED:true}
   cricketdata:
     api-key: ${CRICKETDATA_API_KEY:}
     cache-seconds: ${CRICKETDATA_CACHE_SECONDS:300}
     poll-interval-ms: ${CRICKETDATA_POLL_INTERVAL_MS:300000}
     max-hits-per-day: ${CRICKETDATA_MAX_HITS_PER_DAY:90}
+  bigballsdata:
+    api-key: ${BIGBALLSDATA_API_KEY:}
+    cache-seconds: ${BIGBALLSDATA_CACHE_SECONDS:120}
+    max-hits-per-day: ${BIGBALLSDATA_MAX_HITS_PER_DAY:950}
+    max-hits-per-minute: ${BIGBALLSDATA_MAX_HITS_PER_MINUTE:60}
+  cricketdatabase:
+    api-key: ${CRICKET_DATABASE_API_KEY:}
+    max-hits-per-day: ${CRICKET_DATABASE_MAX_HITS_PER_DAY:45}

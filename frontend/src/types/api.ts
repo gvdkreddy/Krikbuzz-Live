@@ -399,3 +399,34 @@ export interface RealScoreUpdateFrame {
   requiredRunRate: number | null;
   fetchedAt: string;
 }
+
+export interface ProviderHealthSnapshot {
+  name: string;
+  configured: boolean;
+  status: 'HEALTHY' | 'DEGRADED' | 'COOLDOWN' | 'QUOTA_EXHAUSTED' | 'UNCONFIGURED' | 'ARCHIVE_ONLY';
+  freeTierOnly: boolean;
+  dailyLimit: number;
+  dailyUsed: number;
+  dailyRemaining: number;
+  minuteLimit: number;
+  minuteUsed: number;
+  capabilities: string[];
+  paidOnlyExcluded: string[];
+  resetPolicy: string;
+  lastSuccessAt: string | null;
+  lastErrorAt: string | null;
+  lastError: string | null;
+  avgLatencyMs: number;
+  errorCount: number;
+  rateLimit429Count: number;
+  docsUrl: string;
+  limitations: string;
+}
+
+export interface AdminProvidersResponse {
+  pollIntervalSeconds: number;
+  wsConnections: number;
+  wsRooms: Record<string, number>;
+  ai: AdminStatus['ai'];
+  providers: ProviderHealthSnapshot[];
+}

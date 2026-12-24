@@ -1,4 +1,5 @@
 import type {
+  AdminProvidersResponse,
   AdminStatus,
   AuthResponse,
   BallMessage,
@@ -146,6 +147,8 @@ export const api = {
     }),
 
   adminStatus: () => request<AdminStatus>('/api/admin/status'),
+  adminProviders: () => request<AdminProvidersResponse>('/api/admin/providers'),
+  adminSyncRealMatches: () => request<{ liveCount: number; todayCount: number }>('/api/admin/real-cricket/sync', { method: 'POST' }),
   adminPause: () => request<{ paused: boolean }>('/api/admin/simulator/pause', { method: 'POST' }),
   adminResume: () => request<{ paused: boolean }>('/api/admin/simulator/resume', { method: 'POST' }),
   adminMuteUser: (userId: number, muted: boolean) =>

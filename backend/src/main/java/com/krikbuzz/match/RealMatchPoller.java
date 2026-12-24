@@ -22,19 +22,19 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class RealMatchPoller {
     private static final Logger log = LoggerFactory.getLogger(RealMatchPoller.class);
 
-    private final CricketDataProvider provider;
+    private final CricketProviderRouter router;
     private final LeadershipLock leadershipLock;
     private final WebSocketHub webSocketHub;
     private final RealtimePublisher realtimePublisher;
     private final AtomicBoolean initialSyncDone = new AtomicBoolean(false);
 
     public RealMatchPoller(
-            CricketDataProvider provider,
+            CricketProviderRouter router,
             LeadershipLock leadershipLock,
             WebSocketHub webSocketHub,
             RealtimePublisher realtimePublisher
     ) {
-        this.provider = provider;
+        this.router = router;
         this.leadershipLock = leadershipLock;
         this.webSocketHub = webSocketHub;
         this.realtimePublisher = realtimePublisher;
@@ -45,7 +45,7 @@ public class RealMatchPoller {
             initialDelay = 6000
     )
     public void pollAndBroadcast() {
-        if (!provider.isConfigured()) {
+        if (router.selectProvidersFor(ProviderCapability.LIVE_SCORE).isEmpty()) {
             return;
         }
         boolean isInitial = initialSyncDone.compareAndSet(false, true);
@@ -57,10 +57,11 @@ public class RealMatchPoller {
             return;
         }
         try {
-            var response = provider.fetchCurrentMatches(false);
+            var response = router.fetchCurrentMatches(false);
             if (!response.fromCache() && response.configured()) {
                 realtimePublisher.publishRealMatches(response);
-                log.debug("Broadcast real_matches update: live={}, todayIST={}", response.liveCount(), response.todayCount());
+                log.debug("Broadcast real_matches update from {}: live={}, todayIST={}",
+                        response.provider(), response.liveCount(), response.todayCount());
             }
         } catch (Exception ex) {
             log.warn("Real match poller error: {}", ex.getMessage());

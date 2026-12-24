@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Send, Trash2, VolumeX } from 'lucide-react';
+import { Send, Trash2, VolumeX, ArrowDown } from 'lucide-react';
 import { api, ApiClientError } from '../../lib/api';
 import { useMatchStore } from '../../store/matchStore';
 
@@ -10,6 +10,10 @@ export function ChatTab({ matchId }: { matchId: string }) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cooldownSec, setCooldownSec] = useState(0);
+  const [isNearBottom, setIsNearBottom] = useState(true);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const prevCountRef = useRef(0);
   const endRef = useRef<HTMLDivElement>(null);
 
   const chatQuery = useQuery({
@@ -29,9 +33,32 @@ export function ChatTab({ matchId }: { matchId: string }) {
     return () => clearTimeout(t);
   }, [cooldownSec]);
 
-  useEffect(() => {
+  const handleScroll = () => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const near = distance < 80;
+    setIsNearBottom(near);
+    if (near) {
+      setUnreadCount(0);
+    }
+  };
+
+  const scrollToBottom = () => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [chatMessages.length]);
+    setIsNearBottom(true);
+    setUnreadCount(0);
+  };
+
+  useEffect(() => {
+    const delta = chatMessages.length - prevCountRef.current;
+    prevCountRef.current = chatMessages.length;
+    if (isNearBottom) {
+      endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    } else if (delta > 0) {
+      setUnreadCount((c) => c + delta);
+    }
+  }, [chatMessages.length, isNearBottom]);
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -86,7 +113,12 @@ export function ChatTab({ matchId }: { matchId: string }) {
         <span className="text-[var(--text-secondary)]">5 msgs / 10s · Moderated</span>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 py-3 space-y-2.5">
+      <div className="relative flex-1 min-h-0 flex flex-col">
+        <div
+          ref={scrollContainerRef}
+          onScroll={handleScroll}
+          className="flex-1 overflow-y-auto px-4 py-3 space-y-2.5"
+        >
         {chatQuery.isLoading && chatMessages.length === 0 ? (
           <div className="space-y-2 animate-pulse">
             {[1, 2, 3].map((i) => <div key={i} className="h-10 rounded-xl bg-[var(--bg-elevated)]" />)}
@@ -126,7 +158,18 @@ export function ChatTab({ matchId }: { matchId: string }) {
             </div>
           ))
         )}
-        <div ref={endRef} />
+          <div ref={endRef} />
+        </div>
+        {!isNearBottom && unreadCount > 0 && (
+          <button
+            type="button"
+            onClick={scrollToBottom}
+            className="absolute bottom-3 left-1/2 -translate-x-1/2 min-h-[34px] px-3.5 rounded-full bg-emerald-500 text-slate-950 text-xs font-bold shadow-lg inline-flex items-center gap-1 hover:bg-emerald-400 transition"
+          >
+            <ArrowDown className="h-3.5 w-3.5" />
+            {unreadCount} new {unreadCount === 1 ? 'message' : 'messages'}
+          </button>
+        )}
       </div>
 
       <form onSubmit={handleSend} className="p-3 border-t border-[var(--border-subtle)] space-y-2 bg-[var(--bg-elevated)]/30">

@@ -91,7 +91,18 @@ See [.env.example](.env.example). Secrets stay exclusively in `.env` (git-ignore
 | `GEMINI_FAST_MODEL` / `GEMINI_SMART_MODEL` | Fast & smart model IDs (with `smart → fast` failover) | `gemini-3.5-flash-lite` / `gemini-3.8-flash` |
 | `APP_ALLOWED_ORIGINS` | Allowed CORS/WS origins (`RENDER_EXTERNAL_URL` auto-trusted) | `http://localhost:5173` |
 
-## Testing & Verified Local Results (2026-12-23)
+## Free-Tier Multi-Provider Cricket Matrix
+
+| Provider | Free Quota | Free Capabilities | Paid-Only Excluded | Status |
+|---|---|---|---|---|
+| **BigBallsData** (`bigballsdata.com`) | `1,000/day` (`2,000/day` w/ GitHub), `100/min` | Fixtures, live list/score/state, series, team stats, historical results | `/deliveries` (ball-by-ball) & `wss://.../live` (Pro+) | Implemented adapter & router priority 10 (needs free `BIGBALLSDATA_API_KEY`) |
+| **CricketData.org** (`cricketdata.org`) | `100 hits/day` (`90` safety cap) | Fixtures, live list/score/state, scorecards, historical results | `match_bbb` (unavailable on free tier) | **Active & verified live** (`25` matches on `2026-12-24 IST`) |
+| **Cricket Database** (`cricketdatabase.com`) | `50 calls/day` (current season / 30d) | Historical results, scorecards, player stats, series | Live endpoints (excluded on Free plan) | Implemented adapter for `/api/historical/player/{slug}/stats` (needs free `CRICKET_DATABASE_API_KEY`) |
+| **Cricsheet** (`cricsheet.org`) | Unlimited static ZIP/JSON | Historical ball-by-ball & scorecard parser | Not a real-time API (offline only) | Implemented `ARCHIVE_ONLY` JSON parser (never shown as live) |
+
+Observe live quota and health without exposing secrets at `GET /api/providers/health` (public) and `GET /api/admin/providers` (admin Console → **Cricket Data Providers**).
+
+## Testing & Verified Local Results (2026-12-24)
 
 ```bash
 # Backend unit + concurrency tests
@@ -109,7 +120,7 @@ node load-test/load-test.mjs http://localhost:8080 50 15
 
 | Verification | Result |
 |---|---|
-| Backend `./mvnw test -B` | **23/23 PASS** (scoring, predictions, moderation, rate limiter, AI guards, IST/real cricket normalization, WS concurrent replay for balls & real frames) |
+| Backend `./mvnw test -B` | **29/29 PASS** (scoring, predictions, moderation, rate limiter, AI guards, IST/real cricket normalization, multi-provider capability router/quota/429 cooldown/BigBallsData/CricketDatabase/Cricsheet parsers, WS concurrent replay for balls & real frames) |
 | Frontend `npm run test && npm run build` | **4/4 Vitest PASS**, strict `tsc -b` + Vite build PASS |
 | 50-client WS load test (`15s`, 10 forced reconnects) | **PASS** — `60` connections, `300` balls delivered, **`0` gaps, `0` duplicates, `0` order violations**, latency **`min 3 ms · p50 5 ms · p95 8 ms · p99 9 ms · max 9 ms`** |
 | Live API & RBAC verification | `/api/health` `200`, signup role-escalation blocked (`FAN`), fan simulate `403`, admin real-match simulate `400 REAL_MATCH_PROTECTED`, real predict `409 REAL_BBB_UNAVAILABLE`, chat abuse `422`, chat rate limit `429`, grounded real Ask (`Daniel Sams 52 off 37`), off-topic refusal, demo scorecard reconciliation exact (`186+9=195`, `96+5=101`) |

@@ -162,6 +162,7 @@ export function RealMatchPage() {
       runs: b.runs,
       fours: b.fours,
       sixes: b.sixes,
+      strikeRate: Number(b.strikeRate.toFixed(1)),
     }));
 
   const bowlChartData = (activeInn?.bowling ?? [])
@@ -170,6 +171,7 @@ export function RealMatchPage() {
       name: bw.bowler.split(' ').slice(-1)[0],
       wickets: bw.wickets,
       runs: bw.runs,
+      economy: Number(bw.economy.toFixed(2)),
     }));
 
   const inningsCompareData = (d?.scores ?? []).map((s) => ({
@@ -644,6 +646,44 @@ export function RealMatchPage() {
                     </div>
                   </section>
                 )}
+
+                {batChartData.length > 0 && (
+                  <section className="surface-card rounded-2xl p-4">
+                    <h3 className="text-sm font-bold mb-3">Batter Strike Rate — {activeInn.inning}</h3>
+                    <div className="h-52">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={batChartData}>
+                          <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
+                          <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#94a3b8' }} />
+                          <YAxis tick={{ fontSize: 11, fill: '#94a3b8' }} />
+                          <Tooltip contentStyle={{ background: '#0e1623', border: '1px solid rgba(148,163,184,0.2)', borderRadius: 12 }} />
+                          <Bar dataKey="strikeRate" fill="#38bdf8" radius={[6, 6, 0, 0]} />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </section>
+                )}
+
+                {bowlChartData.length > 0 && (
+                  <section className="surface-card rounded-2xl p-4">
+                    <h3 className="text-sm font-bold mb-3">Bowler Economy — {activeInn.inning}</h3>
+                    <div className="h-52">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={bowlChartData}>
+                          <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
+                          <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#94a3b8' }} />
+                          <YAxis tick={{ fontSize: 11, fill: '#94a3b8' }} />
+                          <Tooltip contentStyle={{ background: '#0e1623', border: '1px solid rgba(148,163,184,0.2)', borderRadius: 12 }} />
+                          <Bar dataKey="economy" fill="#a78bfa" radius={[6, 6, 0, 0]} />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </section>
+                )}
+
+                <p className="text-[11px] text-[var(--text-secondary)] px-1">
+                  Source: Verified CricketData.org scorecard{d?.fetchedAt ? ` (fetched ${new Date(d.fetchedAt).toLocaleString()})` : ''}. Delivery-level charts (Manhattan/worm/wagon wheel) require ball-by-ball feeds unavailable on the free tier.
+                </p>
               </>
             )}
           </div>

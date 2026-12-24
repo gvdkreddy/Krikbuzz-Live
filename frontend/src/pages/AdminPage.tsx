@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Pause, Play, StepForward, Activity, Cpu, Users } from 'lucide-react';
+import { ArrowLeft, Pause, Play, StepForward, Activity, Cpu, Users, Globe, RefreshCw } from 'lucide-react';
 import { api, ApiClientError } from '../lib/api';
 import { useMatchStore } from '../store/matchStore';
 
@@ -16,6 +16,13 @@ export function AdminPage() {
     queryFn: () => api.adminStatus(),
     enabled: user?.role === 'ADMIN',
     refetchInterval: 4000,
+  });
+
+  const providersQuery = useQuery({
+    queryKey: ['admin-providers'],
+    queryFn: () => api.adminProviders(),
+    enabled: user?.role === 'ADMIN',
+    refetchInterval: 10000,
   });
 
   if (!user || user.role !== 'ADMIN') {
@@ -175,6 +182,79 @@ export function AdminPage() {
           </section>
         </div>
       )}
+
+      {/* Multi-Provider Free-Tier Health & Quota Dashboard */}
+      <section className="surface-card rounded-2xl p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold flex items-center gap-2">
+              <Globe className="h-4 w-4 text-emerald-400" />
+              Cricket Data Providers (Free Tiers Only)
+            </h2>
+            <p className="text-[11px] text-[var(--text-secondary)]">
+              Poll interval: {providersQuery.data?.pollIntervalSeconds ?? 300}s · Shared DB quota protection · Zero paid endpoints called
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void runAction('Triggered real-match sync.', () => api.adminSyncRealMatches().then(() => providersQuery.refetch()))}
+            className="min-h-[38px] px-3 rounded-xl surface-card hover:bg-white/5 text-xs font-semibold inline-flex items-center gap-1.5"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${providersQuery.isFetching ? 'animate-spin' : ''}`} />
+            Sync Now
+          </button>
+        </div>
+
+        <div className="grid sm:grid-cols-2 gap-3">
+          {(providersQuery.data?.providers ?? []).map((p) => {
+            const pct = p.dailyLimit > 0 ? Math.min(100, Math.round((p.dailyUsed / p.dailyLimit) * 100)) : 0;
+            const badgeStyle =
+              p.status === 'HEALTHY' ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                : p.status === 'ARCHIVE_ONLY' ? 'bg-sky-500/15 text-sky-300 border-sky-400/30'
+                : p.status === 'DEGRADED' || p.status === 'COOLDOWN' ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                : p.status === 'QUOTA_EXHAUSTED' ? 'bg-red-500/15 text-red-400 border-red-500/30'
+                : 'bg-slate-500/15 text-slate-400 border-slate-500/30';
+            return (
+              <div key={p.name} className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/40 p-3.5 space-y-2 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <strong className="text-sm">{p.name}</strong>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${badgeStyle}`}>{p.status}</span>
+                </div>
+                {p.dailyLimit > 0 ? (
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-[11px] tabular-nums">
+                      <span className="text-[var(--text-secondary)]">Daily quota</span>
+                      <strong>{p.dailyUsed}/{p.dailyLimit} ({p.dailyRemaining} left)</strong>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-black/30 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${pct >= 90 ? 'bg-red-400' : pct >= 70 ? 'bg-amber-400' : 'bg-emerald-400'}`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-sky-300">Unlimited static archive (offline JSON only)</p>
+                )}
+                <div className="flex flex-wrap gap-1">
+                  {p.capabilities.slice(0, 6).map((cap) => (
+                    <span key={cap} className="px-1.5 py-0.5 rounded bg-black/25 text-[9px] font-mono text-[var(--text-secondary)]">
+                      {cap}
+                    </span>
+                  ))}
+                </div>
+                <div className="flex justify-between text-[10px] text-[var(--text-secondary)] tabular-nums">
+                  <span>Avg: {p.avgLatencyMs}ms</span>
+                  <span>Errors: {p.errorCount} · 429s: {p.rateLimit429Count}</span>
+                </div>
+                <p className="text-[10px] text-[var(--text-secondary)] leading-snug">{p.limitations}</p>
+                {p.lastError && <p className="text-[10px] text-amber-400 truncate">Last error: {p.lastError}</p>}
+              </div>
+            );
+          })}
+        </div>
+      </section>
     </div>
   );
 }

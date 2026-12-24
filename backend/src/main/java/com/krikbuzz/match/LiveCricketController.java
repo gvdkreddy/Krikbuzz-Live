@@ -17,16 +17,16 @@ import java.util.Map;
  */
 @RestController
 public class LiveCricketController {
-    private final CricketDataProvider provider;
+    private final CricketProviderRouter router;
     private final RealMatchPersistenceService persistence;
     private final SlidingWindowRateLimiter rateLimiter;
 
     public LiveCricketController(
-            CricketDataProvider provider,
+            CricketProviderRouter router,
             RealMatchPersistenceService persistence,
             SlidingWindowRateLimiter rateLimiter
     ) {
-        this.provider = provider;
+        this.router = router;
         this.persistence = persistence;
         this.rateLimiter = rateLimiter;
     }
@@ -43,12 +43,12 @@ public class LiveCricketController {
             // Strictly throttle public forced refreshes to 1 per 2 minutes per IP to protect provider quota
             allowForce = rateLimiter.tryAcquire("cricket-refresh:" + ip, 1, 120).allowed();
         }
-        return ResponseEntity.ok(provider.fetchCurrentMatches(allowForce));
+        return ResponseEntity.ok(router.fetchCurrentMatches(allowForce));
     }
 
     @GetMapping("/api/live-cricket/{matchId}")
     public ResponseEntity<RealMatchDetail> matchDetail(@PathVariable String matchId) {
-        return ResponseEntity.ok(provider.fetchMatchDetail(matchId));
+        return ResponseEntity.ok(router.fetchMatchDetail(matchId));
     }
 
     @GetMapping("/api/live-cricket/{matchId}/snapshots")
@@ -63,6 +63,6 @@ public class LiveCricketController {
 
     @PostMapping("/api/admin/real-cricket/sync")
     public ResponseEntity<LiveCricketResponse> adminSync() {
-        return ResponseEntity.ok(provider.fetchCurrentMatches(true));
+        return ResponseEntity.ok(router.fetchCurrentMatches(true));
     }
 }

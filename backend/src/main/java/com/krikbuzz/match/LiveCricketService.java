@@ -4,6 +4,7 @@ import com.krikbuzz.match.CricketDataProvider.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -31,6 +32,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * - Derives CRR/target/RRR strictly from real scores; never fabricates missing data.
  * - Guards free-tier daily quota with caching, exponential backoff on failures, and stale flags.
  */
+@Primary
 @Service
 public class LiveCricketService implements CricketDataProvider {
     private static final Logger log = LoggerFactory.getLogger(LiveCricketService.class);
@@ -42,8 +44,23 @@ public class LiveCricketService implements CricketDataProvider {
     private static final int PAGE_SIZE = 25;
     private static final int MAX_PAGES = 5;
 
+    private static final Set<ProviderCapability> FREE_CAPABILITIES = EnumSet.of(
+            ProviderCapability.FIXTURES,
+            ProviderCapability.LIVE_MATCH_LIST,
+            ProviderCapability.LIVE_SCORE,
+            ProviderCapability.LIVE_MATCH_STATE,
+            ProviderCapability.SCORECARD,
+            ProviderCapability.HISTORICAL_RESULTS
+    );
+
+    private static final List<String> PAID_EXCLUDED = List.of(
+            "match_bbb (ball-by-ball unavailable on free tier)",
+            "fall of wickets & detailed extras breakdown omitted by provider"
+    );
+
     private final JsonMapper jsonMapper;
     private final RealMatchPersistenceService persistence;
+    private final ProviderQuotaManager quotaManager;
     private final String apiKey;
     private final long cacheTtlSeconds;
     private final int maxHitsPerDay;
@@ -65,18 +82,51 @@ public class LiveCricketService implements CricketDataProvider {
     public LiveCricketService(
             JsonMapper jsonMapper,
             RealMatchPersistenceService persistence,
+            ProviderQuotaManager quotaManager,
             @Value("${app.cricketdata.api-key:}") String apiKey,
             @Value("${app.cricketdata.cache-seconds:300}") long cacheTtlSeconds,
             @Value("${app.cricketdata.max-hits-per-day:90}") int maxHitsPerDay
     ) {
         this.jsonMapper = jsonMapper;
         this.persistence = persistence;
+        this.quotaManager = quotaManager;
         this.apiKey = apiKey == null ? "" : apiKey.trim();
         this.cacheTtlSeconds = Math.max(60L, cacheTtlSeconds);
         this.maxHitsPerDay = Math.max(1, Math.min(maxHitsPerDay, 100));
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(6))
                 .build();
+    }
+
+    @Override
+    public Set<ProviderCapability> capabilities() {
+        return FREE_CAPABILITIES;
+    }
+
+    @Override
+    public int priority() {
+        return 20; // Verified live scores + scorecards; fallback or primary when BigBallsData is unconfigured
+    }
+
+    @Override
+    public int dailyLimit() {
+        return maxHitsPerDay;
+    }
+
+    @Override
+    public int minuteLimit() {
+        return 30;
+    }
+
+    @Override
+    public ProviderHealthSnapshot healthSnapshot() {
+        return quotaManager.buildSnapshot(
+                providerName(), isConfigured(), false,
+                maxHitsPerDay, 30, FREE_CAPABILITIES, PAID_EXCLUDED,
+                "Daily reset (100 hits/day free; 90-hit safety cap enforced)",
+                "https://cricketdata.org/pricing/",
+                "Free tier has no ball-by-ball feed (bbbEnabled: false); uncached match_scorecard costs ~10 hits."
+        );
     }
 
     @Override
@@ -237,8 +287,15 @@ public class LiveCricketService implements CricketDataProvider {
             int todayCount = (int) sorted.stream().filter(RealMatch::isTodayIst).count();
 
             // Persist real matches + monotonic snapshots into PostgreSQL & sync shared quota counter
-            persistence.syncReportedQuota(providerName(), todayDate, hitsToday.get(), reportedLimit, lastError == null, lastError);
-            int persistedChanges = persistence.persistAndBroadcastUpdates(sorted, now);
+            try {
+                persistence.syncReportedQuota(providerName(), todayDate, hitsToday.get(), reportedLimit, lastError == null, lastError);
+                int persistedChanges = persistence.persistAndBroadcastUpdates(sorted, now);
+                log.info("Synced real cricket matches: pages={}, unique={}, live={}, todayIST={}, newSnapshots={}, hits={}/{}",
+                        pagesFetched, sorted.size(), liveCount, todayCount, persistedChanges, hitsToday.get(), reportedLimit);
+            } catch (Exception dbEx) {
+                log.warn("Transient DB error persisting real matches (preserving last-known-good cache): {}", dbEx.getMessage());
+            }
+            quotaManager.recordSuccess(providerName(), 0L, hitsToday.get(), reportedLimit);
 
             LiveCricketResponse built = new LiveCricketResponse(
                     true, providerName(), todayIst, now.toString(), false, lastError != null,
@@ -247,8 +304,6 @@ public class LiveCricketService implements CricketDataProvider {
             );
             this.cachedAt = now;
             this.cachedResponse = built;
-            log.info("Synced real cricket matches: pages={}, unique={}, live={}, todayIST={}, newSnapshots={}, hits={}/{}",
-                    pagesFetched, sorted.size(), liveCount, todayCount, persistedChanges, hitsToday.get(), reportedLimit);
             return built;
         } catch (Exception ex) {
             recordFailure();
@@ -497,12 +552,19 @@ public class LiveCricketService implements CricketDataProvider {
                     .build();
             HttpResponse<String> res = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
             hitsToday.incrementAndGet();
+            if (res.statusCode() == 429) {
+                long retryAfter = ProviderQuotaManager.parseRetryAfterSeconds(res.headers().firstValue("Retry-After").orElse(""));
+                quotaManager.recordFailure(providerName(), 429, "HTTP 429 Too Many Requests", retryAfter);
+                return null;
+            }
             if (res.statusCode() != 200) {
+                quotaManager.recordFailure(providerName(), res.statusCode(), "HTTP " + res.statusCode(), 0L);
                 log.warn("CricketData.org returned HTTP {}", res.statusCode());
                 return null;
             }
             return jsonMapper.readTree(res.body());
         } catch (Exception ex) {
+            quotaManager.recordFailure(providerName(), 0, ex.getMessage(), 0L);
             log.warn("CricketData.org HTTP call error: {}", ex.getMessage());
             return null;
         }

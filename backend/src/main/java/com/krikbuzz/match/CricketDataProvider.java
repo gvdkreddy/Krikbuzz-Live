@@ -1,6 +1,7 @@
 package com.krikbuzz.match;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * Provider-agnostic real-world cricket data models and adapter contract.
@@ -11,6 +12,31 @@ public interface CricketDataProvider {
     String providerName();
 
     boolean isConfigured();
+
+    default Set<ProviderCapability> capabilities() {
+        return Set.of();
+    }
+
+    default int priority() {
+        return 100;
+    }
+
+    default int dailyLimit() {
+        return 0;
+    }
+
+    default int minuteLimit() {
+        return 60;
+    }
+
+    default ProviderHealthSnapshot healthSnapshot() {
+        return new ProviderHealthSnapshot(
+                providerName(), isConfigured(), isConfigured() ? "HEALTHY" : "UNCONFIGURED", true,
+                dailyLimit(), 0, dailyLimit(), minuteLimit(), 0,
+                capabilities(), List.of(), "Daily", null, null, null,
+                0L, 0L, 0L, "", ""
+        );
+    }
 
     record RealTeamInfo(String name, String shortName, String img) {}
 
