@@ -11,9 +11,13 @@ import type {
   MatchSummary,
   PredictionBucket,
   PredictionView,
+  PrivateProfileView,
+  ProfileStatsView,
+  PublicProfileView,
   RealMatchDetail,
   RealSnapshotRow,
   TargetWindow,
+  UpdateProfileRequest,
 } from '../types/api';
 
 export class ApiClientError extends Error {
@@ -162,4 +166,19 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ muted }),
     }),
+
+  getMyProfile: () => request<PrivateProfileView>('/api/users/me'),
+  updateMyProfile: (body: UpdateProfileRequest) =>
+    request<PrivateProfileView>('/api/users/me', {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
+  getMyStats: () => request<ProfileStatsView>('/api/users/me/stats'),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<{ ok: boolean }>('/api/users/me/password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    }),
+  getPublicProfile: (username: string) =>
+    request<PublicProfileView>(`/api/users/${encodeURIComponent(username)}/profile`),
 };

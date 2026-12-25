@@ -1,6 +1,7 @@
-import { Radio, Sun, Moon, Users, LogOut, LogIn, Shield } from 'lucide-react';
+import { Radio, Sun, Moon, Users, LogIn } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useMatchStore } from '../store/matchStore';
+import { ProfileMenu } from './ProfileMenu';
 import type { MatchScorecard, MatchSummary } from '../types/api';
 
 interface ScoreboardProps {
@@ -27,7 +28,6 @@ export function ScoreboardHeader({ match, scorecard, lastUpdatedAt }: Scoreboard
     theme,
     toggleTheme,
     user,
-    logout,
     openAuthModal,
     flashEvent,
   } = useMatchStore();
@@ -95,16 +95,6 @@ export function ScoreboardHeader({ match, scorecard, lastUpdatedAt }: Scoreboard
           </div>
 
           <div className="flex items-center gap-1.5">
-            {user?.role === 'ADMIN' && (
-              <Link
-                to="/admin"
-                aria-label="Admin console"
-                className="min-h-[38px] px-2.5 rounded-lg inline-flex items-center gap-1 text-xs font-semibold border border-amber-400/40 text-amber-400 hover:bg-amber-400/10"
-              >
-                <Shield className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Admin</span>
-              </Link>
-            )}
             <button
               type="button"
               onClick={toggleTheme}
@@ -114,15 +104,7 @@ export function ScoreboardHeader({ match, scorecard, lastUpdatedAt }: Scoreboard
               {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
             {user ? (
-              <button
-                type="button"
-                onClick={logout}
-                aria-label="Log out"
-                className="min-h-[38px] px-2.5 rounded-lg inline-flex items-center gap-1 text-xs font-medium border border-[var(--border-subtle)] hover:bg-white/5 transition"
-              >
-                <span className="hidden sm:inline max-w-[96px] truncate">{user.name}</span>
-                <LogOut className="h-3.5 w-3.5" />
-              </button>
+              <ProfileMenu />
             ) : (
               <button
                 type="button"

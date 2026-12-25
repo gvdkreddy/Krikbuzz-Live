@@ -1,27 +1,49 @@
 #!/bin/sh
 set -eu
 
-# Auto-derive Spring JDBC settings (DB_URL, DB_USERNAME, DB_PASSWORD) from:
-#   1. Explicit DB_URL (unchanged if already jdbc:postgresql://...)
-#   2. Render Blueprint DB_HOST / DB_PORT / DB_NAME / DB_USER / DB_PASSWORD
-#   3. Raw DATABASE_URL (postgresql://user:pass@host[:port]/db?params or postgres://...)
-# Never prints credentials or secrets.
+# Neon PostgreSQL JDBC normalizer for Krikbuzz Live (Render Web Service -> Neon).
+# - Accepts explicit JDBC DB_URL (jdbc:postgresql://<neon-host>/<db>?sslmode=require)
+# - Or auto-converts raw postgresql:// / postgres:// URIs in DB_URL or DATABASE_URL
+# - Strips channel_binding=require if present (improves JDBC compatibility)
+# - Never prints credentials or secrets, and never falls back to localhost in prod.
+
+strip_channel_binding() {
+  q="$1"
+  [ -z "$q" ] && return 0
+  cleaned=""
+  old_ifs="$IFS"
+  IFS='&'
+  for part in ${q#\?}; do
+    case "$part" in
+      channel_binding=*|"") ;;
+      *)
+        if [ -z "$cleaned" ]; then
+          cleaned="$part"
+        else
+          cleaned="${cleaned}&${part}"
+        fi
+        ;;
+    esac
+  done
+  IFS="$old_ifs"
+  if [ -n "$cleaned" ]; then
+    printf '?%s' "$cleaned"
+  fi
+}
 
 parse_pg_uri() {
   raw="$1"
   rest="${raw#postgresql://}"
   rest="${rest#postgres://}"
 
-  # Split query string if present
   query=""
   case "$rest" in
     *\?*)
-      query="?${rest#*\?}"
+      query="$(strip_channel_binding "?${rest#*\?}")"
       rest="${rest%%\?*}"
       ;;
   esac
 
-  # Split optional user:pass@ prefix
   creds=""
   hostport_db="$rest"
   case "$rest" in
@@ -34,7 +56,7 @@ parse_pg_uri() {
   hostport="${hostport_db%%/*}"
   dbname="${hostport_db#*/}"
   if [ "$hostport" = "$hostport_db" ] || [ -z "$dbname" ]; then
-    echo "docker-entrypoint: invalid PostgreSQL URI format (missing database name)" >&2
+    echo "docker-entrypoint: invalid Neon PostgreSQL URI format (missing database name)" >&2
     exit 1
   fi
 
@@ -75,19 +97,28 @@ if [ -n "${DB_URL:-}" ]; then
     postgres://*|postgresql://*)
       parse_pg_uri "$DB_URL"
       ;;
+    jdbc:postgresql://*\?*)
+      base="${DB_URL%%\?*}"
+      q="$(strip_channel_binding "?${DB_URL#*\?}")"
+      DB_URL="${base}${q}"
+      export DB_URL
+      ;;
   esac
-elif [ -n "${DB_HOST:-}" ] && [ -n "${DB_NAME:-}" ]; then
-  DB_URL="jdbc:postgresql://${DB_HOST}:${DB_PORT:-5432}/${DB_NAME}"
-  export DB_URL
-  if [ -z "${DB_USERNAME:-}" ] && [ -n "${DB_USER:-}" ]; then
-    DB_USERNAME="$DB_USER"
-    export DB_USERNAME
-  fi
 elif [ -n "${DATABASE_URL:-}" ]; then
   parse_pg_uri "$DATABASE_URL"
 fi
 
-# Activate Redis profile automatically if REDIS_URL is provided and profile is unset/prod-only
+# In prod profile, fail clearly before Spring startup if Neon DB_URL is missing
+case ",${SPRING_PROFILES_ACTIVE:-}," in
+  *,prod,*)
+    if [ -z "${DB_URL:-}" ]; then
+      echo "docker-entrypoint: ERROR — DB_URL (Neon PostgreSQL) is required in prod profile." >&2
+      exit 1
+    fi
+    ;;
+esac
+
+# Automatically enable Redis profile when Upstash REDIS_URL is configured
 if [ -n "${REDIS_URL:-}" ]; then
   case ",${SPRING_PROFILES_ACTIVE:-}," in
     *,redis,*) ;;

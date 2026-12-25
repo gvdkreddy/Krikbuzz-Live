@@ -1,42 +1,45 @@
-# 100% Free Deployment (No Credit Card / Payment Method Needed)
+# Free Deployment Guide — Neon PostgreSQL ONLY + Render Hosting
 
-This stack uses zero payment methods anywhere:
+**Database Architecture:** **Neon PostgreSQL is the ONLY PostgreSQL database used by Krikbuzz Live.** Render hosts the Dockerized Spring Boot + React application ONLY (no Render PostgreSQL database is provisioned or required).
 
-| Layer | Provider | Free Limits | Card Required? |
+| Layer | Provider | Role | Card Required? |
 |---|---|---|---|
-| **App Hosting (Docker + HTTPS + WSS)** | [Render](https://render.com) | 750 hrs/mo free, sleeps after 15 min idle (~30–60s cold start) | **No** |
-| **PostgreSQL** | [Neon](https://neon.tech) | Free forever (no 30-day expiry unlike Render Postgres), scales to zero | **No** |
-| **Redis (optional)** | [Upstash](https://upstash.com) | Free tier (`rediss://...`) — only needed if running `SPRING_PROFILES_ACTIVE=redis` | **No** |
-| **Real Live Cricket Scores** | [CricketData.org](https://cricketdata.org) (CricAPI) | 100 hits/day lifetime free (app caches 180s & caps at 90/day) | **No** |
-| **AI (optional)** | [Google AI Studio](https://aistudio.google.com) | Free tier `GEMINI_API_KEY` | **No** |
+| **Web Hosting (Docker + HTTPS + WSS)** | [Render](https://render.com) | Hosts single-origin Spring Boot + React SPA (`https://krikbuzz-live-7762.onrender.com`) | **No** |
+| **PostgreSQL (ONLY Database)** | [Neon](https://neon.tech) | Persistent database (Flyway `V1–V4` auto-migrate on boot; no 30-day expiry) | **No** |
+| **Redis (optional)** | [Upstash](https://upstash.com) | Pub/Sub, rate limits, leader lock (`REDIS_URL` auto-enables `redis` profile) | **No** |
+| **Live Cricket Data** | [CricketData.org](https://cricketdata.org) / [BigBallsData](https://bigballsdata.com) | Free-tier real scores & scorecards | **No** |
+| **AI (optional)** | [Google AI Studio](https://aistudio.google.com) | Free-tier `GEMINI_API_KEY` | **No** |
 
-> **Note:** On Render's free tier, single-instance mode (`SPRING_PROFILES_ACTIVE=default`) is recommended so you stay well within 512 MB RAM and don't consume Upstash commands on idle ticks.
+## Step 1 — Neon PostgreSQL Setup
+1. Open your project at [console.neon.tech](https://console.neon.tech).
+2. Copy the connection details:
+   - **`DB_URL`**: `jdbc:postgresql://<your-neon-host>/neondb?sslmode=require` *(or paste the raw `postgresql://...` URI — `docker-entrypoint.sh` auto-converts it and strips `channel_binding=require` if present)*
+   - **`DB_USERNAME`**: e.g. `neondb_owner`
+   - **`DB_PASSWORD`**: your Neon password
+3. **Safety:** Never drop or reset Neon. Flyway runs additive-only migrations (`V1`–`V4`) safely on startup while preserving all existing users, matches, predictions, and chat history.
 
-## Step 1 — Create Free PostgreSQL on Neon
-1. Sign up at [neon.tech](https://neon.tech) (no card).
-2. Create a project and database (e.g. `krikbuzz`).
-3. Copy your host, username, and password, and format `DB_URL` as:
-   ```text
-   jdbc:postgresql://<your-neon-host>/krikbuzz?sslmode=require
-   ```
+## Step 2 — Configure Render Web Service (App Hosting Only)
+1. In Render Dashboard → **krikbuzz-live → Environment**, set:
+   - `SPRING_PROFILES_ACTIVE=prod`
+   - `DB_URL=jdbc:postgresql://<your-neon-host>/neondb?sslmode=require`
+   - `DB_USERNAME=<neon-user>`
+   - `DB_PASSWORD=<neon-password>`
+   - `DB_POOL_MAX=8`
+   - `JWT_SECRET=<random 48+ char secret>`
+   - `JAVA_OPTS=-XX:+UseSerialGC -Xmx350m -Xss512k`
+   - `ADMIN_EMAIL`, `ADMIN_PASSWORD`
+   - `CRICKETDATA_API_KEY`, `GEMINI_API_KEY` *(optional: `BIGBALLSDATA_API_KEY`, `CRICKET_DATABASE_API_KEY`, `REDIS_URL`)*
+   - `APP_ALLOWED_ORIGINS` *(only needed if hosting frontend separately on Vercel)*
+2. In **Settings → Health Check Path**, confirm `/api/health`.
+3. Click **Save, rebuild, and deploy**.
 
-## Step 2 — Get Free Live Cricket API Key (Optional but Recommended)
-1. Sign up at [cricketdata.org](https://cricketdata.org) (no card).
-2. Copy your GUID API key from the member dashboard.
-3. Set `CRICKETDATA_API_KEY=<your-key>` — the **Real Live Matches** strip on the Live tab immediately switches from unconfigured to live scores (cached 3 minutes, capped at 90 hits/day so you never run out).
+> **Important:** Make sure there is NO leftover `DB_URL=jdbc:postgresql://127.0.0.1:5432/...` from a local `.env` file, and NO Render PostgreSQL database attached.
 
-## Step 3 — Push Repo to GitHub & Deploy on Render
-1. Push this repository to a GitHub repo.
-2. Sign up at [render.com](https://render.com) with GitHub (no card).
-3. Click **New → Blueprint** and select the repo (it reads [render.yaml](../render.yaml) automatically).
-4. Fill in `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and optional `CRICKETDATA_API_KEY` / `GEMINI_API_KEY`.
-5. Click **Apply** — Render builds the single-origin Docker image, runs Flyway migrations on Neon, and gives you a live `https://<app>.onrender.com` URL with WSS support.
-
-## Step 4 — Verify Live URL
+## Step 3 — Verify Production
 ```bash
-curl https://<app>.onrender.com/api/health
+curl https://krikbuzz-live-7762.onrender.com/api/health
 # {"status":"ok"}
 
-curl https://<app>.onrender.com/api/live-cricket
-node load-test/load-test.mjs https://<app>.onrender.com 50 30
+curl https://krikbuzz-live-7762.onrender.com/api/providers/health
+node load-test/load-test.mjs https://krikbuzz-live-7762.onrender.com 50 30
 ```

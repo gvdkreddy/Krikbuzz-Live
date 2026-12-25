@@ -188,12 +188,25 @@ Real-match & observability extensions:
 
 ---
 
+## User Profile APIs (Flyway `V4__user_profile.sql`, additive-only)
+
+| Method & Path | Access | Description |
+|---|---|---|
+| `GET /api/users/me` | Bearer | Authenticated user's full private profile + real prediction/chat stats |
+| `PUT /api/users/me` | Bearer | Update display name, unique username, bio, safe avatar preset, favourite team, country, format, notifications (`role` & `email` locked) |
+| `GET /api/users/me/stats` | Bearer | Real DB-computed prediction accuracy, exact/adjacent hits, points, demo rank, chat count |
+| `POST /api/users/me/password` | Bearer | BCrypt-verified password change |
+| `GET /api/users/:username/profile` | Public | Safe public profile only (excludes `email`, `id`, `role`, `muted`) |
+
+Frontend routes: `/profile`, `/profile/edit`, `/profile/settings`, `/u/:username`. Avatar uses 7 safe gradient-initials presets (no external image storage dependency).
+
 ## Database Schema
 
 Managed via Flyway migrations in `backend/src/main/resources/db/migration/`:
 - **`V1__init_schema.sql`** — `users`, `matches`, `teams`, `players`, `games`, `balls`, `commentary`, `predictions`, `chat_messages`, `innings_summaries` with uniqueness constraints on `(match_id, seq)` and `(match_id, game_no, user_id, innings, over_no)`.
 - **`V2__seed_demo_match.sql`** — Fictional `demo` T20 teams & 22 players.
 - **`V3__real_matches_and_quotas.sql`** — Unified `matches.source` / `external_id` / IST columns, `real_match_snapshots` (idempotent monotonic snapshots), `provider_quota` (shared cross-instance daily counters), `real_match_scorecard_cache`, and `penalty` extra type support.
+- **`V4__user_profile.sql`** — Additive-only `users` columns (`username`, `bio`, `avatar_preset`, `favourite_team`, `country`, `favourite_format`, `notifications_enabled`) and partial unique index on `LOWER(username)`.
 
 ---
 
@@ -255,7 +268,9 @@ java -jar target/krikbuzz-live-backend-1.0.0.jar
 
 ---
 
-### Option 3 — Cloud Deployment (Neon + Upstash + Render + Vercel, Free Tiers)
+### Option 3 — Cloud Deployment (Neon PostgreSQL ONLY + Render Hosting)
+
+**Neon PostgreSQL is the ONLY database provider.** Render hosts the Web Service (`https://krikbuzz-live-7762.onrender.com`) only — no Render PostgreSQL database is provisioned in [render.yaml](render.yaml). See [docs/FREE_DEPLOY.md](docs/FREE_DEPLOY.md) for full step-by-step instructions.
 
 1. **Neon PostgreSQL (free, SSL):** Create project → copy JDBC URL (`jdbc:postgresql://<host>/neondb?sslmode=require`), username, and password. Flyway (`V1–V3`) migrates automatically on boot (no destructive reset). Keep `DB_POOL_MAX=8` on free tier.
 2. **Upstash Redis (optional, free):** Create database → copy TLS URL (`rediss://default:<password>@<host>:6379`) into `REDIS_URL` and set `SPRING_PROFILES_ACTIVE=prod,redis`.

@@ -430,3 +430,56 @@ export interface AdminProvidersResponse {
   ai: AdminStatus['ai'];
   providers: ProviderHealthSnapshot[];
 }
+
+export type AvatarPreset = 'initials' | 'pitch' | 'floodlight' | 'blaze' | 'royal' | 'ember' | 'midnight';
+
+export interface ProfileStatsView {
+  totalPredictions: number;
+  scoredPredictions: number;
+  exactHits: number;
+  adjacentHits: number;
+  totalPoints: number;
+  accuracyPercent: number | null;
+  chatMessagesSent: number;
+  leaderboardRank: number | null;
+}
+
+export interface PrivateProfileView {
+  id: number;
+  email: string;
+  name: string;
+  role: Role;
+  username: string | null;
+  bio: string | null;
+  avatarPreset: AvatarPreset;
+  favouriteTeam: string | null;
+  country: string | null;
+  favouriteFormat: 'TEST' | 'ODI' | 'T20' | null;
+  notificationsEnabled: boolean;
+  muted: boolean;
+  createdAt: string;
+  stats: ProfileStatsView;
+}
+
+export interface PublicProfileView {
+  name: string;
+  username: string;
+  bio: string | null;
+  avatarPreset: AvatarPreset;
+  favouriteTeam: string | null;
+  country: string | null;
+  favouriteFormat: 'TEST' | 'ODI' | 'T20' | null;
+  createdAt: string;
+  stats: ProfileStatsView;
+}
+
+export interface UpdateProfileRequest {
+  name: string;
+  username?: string;
+  bio?: string;
+  avatarPreset: AvatarPreset;
+  favouriteTeam?: string;
+  country?: string;
+  favouriteFormat?: string;
+  notificationsEnabled: boolean;
+}

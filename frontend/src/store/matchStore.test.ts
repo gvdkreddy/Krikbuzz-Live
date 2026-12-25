@@ -97,4 +97,16 @@ describe('useMatchStore', () => {
     expect(useMatchStore.getState().realScoreUpdates).toEqual([]);
     expect(useMatchStore.getState().lastSeq).toBe(0);
   });
+
+  it('updates authenticated display name cleanly without altering role or email', () => {
+    const store = useMatchStore.getState();
+    store.setAuth('tok', { id: 1, email: 'fan@test.com', name: 'Old Name', role: 'FAN' });
+    store.updateUserName('New Fan Name');
+    expect(useMatchStore.getState().user).toEqual({
+      id: 1,
+      email: 'fan@test.com',
+      name: 'New Fan Name',
+      role: 'FAN',
+    });
+  });
 });

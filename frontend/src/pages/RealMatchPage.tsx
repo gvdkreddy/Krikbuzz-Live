@@ -17,7 +17,6 @@ import {
   Sun,
   Moon,
   LogIn,
-  LogOut,
   Users,
 } from 'lucide-react';
 import {
@@ -34,6 +33,7 @@ import { useMatchSocket } from '../hooks/useMatchSocket';
 import { useMatchStore } from '../store/matchStore';
 import { ChatTab } from '../components/tabs/ChatTab';
 import { AskTab } from '../components/tabs/AskTab';
+import { ProfileMenu } from '../components/ProfileMenu';
 import type { RealScore } from '../types/api';
 
 type RealTabId = 'updates' | 'scorecard' | 'chat' | 'ask' | 'stats' | 'predict';
@@ -69,7 +69,7 @@ export function RealMatchPage() {
     }
   }, [tab]);
 
-  const { connectionState, presenceCount, realScoreUpdates, theme, toggleTheme, user, logout, openAuthModal, resetMatchData } =
+  const { connectionState, presenceCount, realScoreUpdates, theme, toggleTheme, user, openAuthModal, resetMatchData } =
     useMatchStore();
 
   useEffect(() => {
@@ -231,15 +231,7 @@ export function RealMatchPage() {
                 {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
               </button>
               {user ? (
-                <button
-                  type="button"
-                  onClick={logout}
-                  aria-label="Log out"
-                  className="min-h-[36px] px-2.5 rounded-lg inline-flex items-center gap-1 text-xs font-medium border border-[var(--border-subtle)] hover:bg-white/5"
-                >
-                  <span className="hidden sm:inline max-w-[90px] truncate">{user.name}</span>
-                  <LogOut className="h-3.5 w-3.5" />
-                </button>
+                <ProfileMenu />
               ) : (
                 <button
                   type="button"

@@ -5,4 +5,5 @@ import java.util.List;
 
 public interface ChatMessageRepository extends JpaRepository<ChatMessageEntity, Long> {
     List<ChatMessageEntity> findTop50ByMatchIdAndDeletedFalseOrderByCreatedAtDescIdDesc(String matchId);
+    long countByUserIdAndDeletedFalse(Long userId);
 }

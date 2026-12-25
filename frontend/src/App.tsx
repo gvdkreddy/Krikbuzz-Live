@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MatchPage } from './pages/MatchPage';
 import { RealMatchPage } from './pages/RealMatchPage';
 import { AdminPage } from './pages/AdminPage';
+import { ProfilePage } from './pages/ProfilePage';
 import { AuthModal } from './components/AuthModal';
 import { useMatchStore } from './store/matchStore';
 
@@ -39,6 +40,10 @@ export function App() {
           <Route path="/match/:matchId" element={<MatchRouteDispatcher />} />
           <Route path="/match/:matchId/:tab" element={<MatchRouteDispatcher />} />
           <Route path="/admin" element={<AdminPage />} />
+          <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/profile/edit" element={<ProfilePage />} />
+          <Route path="/profile/settings" element={<ProfilePage />} />
+          <Route path="/u/:username" element={<ProfilePage />} />
           <Route path="*" element={<MatchPage />} />
         </Routes>
         <AuthModal />

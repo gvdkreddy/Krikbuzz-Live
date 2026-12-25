@@ -44,4 +44,23 @@ public interface PredictionRepository extends JpaRepository<PredictionEntity, Lo
         Long getTotalPredictions();
         java.time.Instant getLastScoreAt();
     }
+
+    @Query("""
+            SELECT COUNT(p.id) AS totalPredictions,
+                   SUM(CASE WHEN p.status = 'SCORED' THEN 1 ELSE 0 END) AS scoredPredictions,
+                   SUM(CASE WHEN p.status = 'SCORED' AND p.points = 10 THEN 1 ELSE 0 END) AS exactHits,
+                   SUM(CASE WHEN p.status = 'SCORED' AND p.points = 3 THEN 1 ELSE 0 END) AS adjacentHits,
+                   SUM(CASE WHEN p.status = 'SCORED' THEN COALESCE(p.points, 0) ELSE 0 END) AS totalPoints
+            FROM PredictionEntity p
+            WHERE p.userId = :userId
+            """)
+    UserPredictionStatsRow findUserPredictionStats(@Param("userId") Long userId);
+
+    interface UserPredictionStatsRow {
+        Long getTotalPredictions();
+        Long getScoredPredictions();
+        Long getExactHits();
+        Long getAdjacentHits();
+        Long getTotalPoints();
+    }
 }

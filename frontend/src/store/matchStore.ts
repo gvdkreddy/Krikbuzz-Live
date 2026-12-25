@@ -54,6 +54,7 @@ interface MatchState {
 
   // Actions
   setAuth: (token: string, user: UserView) => void;
+  updateUserName: (name: string) => void;
   logout: () => void;
   openAuthModal: (reason?: string) => void;
   closeAuthModal: () => void;
@@ -151,6 +152,18 @@ export const useMatchStore = create<MatchState>((set, get) => ({
       // ignore storage errors
     }
     set({ token, user, authModalOpen: false, authModalReason: null });
+  },
+
+  updateUserName: (name) => {
+    const current = get().user;
+    if (!current) return;
+    const updated = { ...current, name };
+    try {
+      localStorage.setItem('kb_user', JSON.stringify(updated));
+    } catch {
+      // ignore storage errors
+    }
+    set({ user: updated });
   },
 
   logout: () => {
