@@ -73,10 +73,6 @@ services:
       - key: SIMULATOR_INTERVAL_MS
         value: "2500"
       # Multi-provider FREE cricket APIs (no paid endpoints ever called)
-      - key: CRICKET_PROVIDER_PRIMARY
-        value: ""
-      - key: CRICKET_PROVIDER_SECONDARY
-        value: ""
       - key: CRICKET_PROVIDER_FAILOVER_ENABLED
         value: "true"
       - key: BIGBALLSDATA_API_KEY
