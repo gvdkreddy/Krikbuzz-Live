@@ -95,9 +95,9 @@ export function MatchPage() {
       {/* Desktop horizontal tabs */}
       <nav
         aria-label="Match sections"
-        className="hidden sm:block border-b border-[var(--border-subtle)] bg-[var(--bg-stadium)]/80"
+        className="hidden sm:block border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]"
       >
-        <div className="max-w-5xl mx-auto px-4 flex gap-1" role="tablist">
+        <div className="max-w-6xl mx-auto px-4 flex gap-1" role="tablist">
           {TABS.map((t) => {
             const Icon = t.icon;
             const selected = activeTab === t.id;
@@ -108,13 +108,13 @@ export function MatchPage() {
                 type="button"
                 aria-selected={selected}
                 onClick={() => setActiveTab(t.id)}
-                className={`min-h-[46px] px-4 inline-flex items-center gap-2 text-sm font-semibold border-b-2 transition ${
+                className={`min-h-[44px] px-4 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider border-b-2 transition ${
                   selected
-                    ? 'border-emerald-400 text-emerald-400'
+                    ? 'border-[#D94C3D] text-[var(--text-primary)]'
                     : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
-                <Icon className="h-4 w-4" aria-hidden="true" />
+                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                 {t.label}
               </button>
             );
@@ -122,7 +122,7 @@ export function MatchPage() {
         </div>
       </nav>
 
-      <main className="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-4 pt-4">
+      <main className="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-4 pt-5">
         <div role="tabpanel" aria-label={activeTab}>
           {activeTab === 'live' && (
             <LiveTab matchId={matchId} loading={scorecardQuery.isLoading} />
@@ -143,7 +143,7 @@ export function MatchPage() {
           {activeTab === 'ask' && <AskTab matchId={matchId} />}
           {activeTab === 'stats' && (
             <Suspense
-              fallback={<div className="surface-card rounded-2xl h-64 animate-pulse" />}
+              fallback={<div className="surface-card rounded-lg h-64 animate-pulse" />}
             >
               <StatsTab scorecard={scorecardQuery.data} />
             </Suspense>
@@ -167,8 +167,8 @@ export function MatchPage() {
                 type="button"
                 aria-selected={selected}
                 onClick={() => setActiveTab(t.id)}
-                className={`min-h-[54px] flex-1 min-w-[60px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition ${
-                  selected ? 'text-emerald-400' : 'text-[var(--text-secondary)]'
+                className={`min-h-[54px] flex-1 min-w-[58px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold uppercase tracking-wide border-t-2 transition ${
+                  selected ? 'border-[#D94C3D] text-[var(--text-primary)]' : 'border-transparent text-[var(--text-secondary)]'
                 }`}
               >
                 <Icon className="h-4 w-4" aria-hidden="true" />

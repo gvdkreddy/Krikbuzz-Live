@@ -47,10 +47,24 @@ function estimateWinProb(innings: number, runs: number, wickets: number, legalBa
 
 export function StatsTab({ scorecard }: { scorecard: MatchScorecard | undefined }) {
   const balls = useMatchStore((s) => s.balls);
+  const theme = useMatchStore((s) => s.theme);
+  const isDark = theme === 'dark';
+
+  const palette = {
+    primary: isDark ? '#B5C99A' : '#3D5A35',
+    primaryFill: isDark ? 'rgba(181, 201, 154, 0.22)' : 'rgba(61, 90, 53, 0.16)',
+    amber: isDark ? '#D8A95A' : '#A16207',
+    steel: isDark ? '#929DA5' : '#4C5A64',
+    grid: isDark ? 'rgba(241, 239, 232, 0.10)' : 'rgba(16, 24, 32, 0.10)',
+    refLine: isDark ? 'rgba(241, 239, 232, 0.35)' : 'rgba(16, 24, 32, 0.35)',
+    tooltipBg: isDark ? '#162B36' : '#FFFFFF',
+    tooltipBorder: isDark ? 'rgba(241, 239, 232, 0.16)' : 'rgba(16, 24, 32, 0.16)',
+    tooltipText: isDark ? '#F1EFE8' : '#101820',
+  };
 
   if (!scorecard || scorecard.innings.length === 0) {
     return (
-      <div className="surface-card rounded-2xl p-8 text-center text-sm text-[var(--text-secondary)]">
+      <div className="surface-card rounded-lg p-8 text-center text-sm text-[var(--text-secondary)]">
         Charts will populate as overs are completed.
       </div>
     );
@@ -89,38 +103,48 @@ export function StatsTab({ scorecard }: { scorecard: MatchScorecard | undefined 
   // Wagon wheel lines from stored shotZone values
   const wagonShots = balls.filter((b) => b.innings === active.innings && b.shotZone && b.runsBat > 0).slice(-60);
 
+  const tooltipStyle = {
+    background: palette.tooltipBg,
+    border: `1px solid ${palette.tooltipBorder}`,
+    borderRadius: 6,
+    color: palette.tooltipText,
+    fontSize: 12,
+  };
+
   return (
     <div className="space-y-4">
       {/* Win probability estimate */}
-      <section className="surface-card rounded-2xl p-4">
-        <div className="flex items-center justify-between text-xs mb-2">
-          <span className="font-bold">Win Probability <span className="text-[var(--text-secondary)] font-normal">(Estimate)</span></span>
-          <span className="tabular-nums font-bold">
+      <section className="surface-card rounded-lg p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs mb-2">
+          <span className="font-[var(--font-display)] text-base font-bold uppercase tracking-wide">
+            Win Probability <span className="text-[var(--text-secondary)] font-sans text-[11px] font-normal normal-case">(Estimate)</span>
+          </span>
+          <span className="font-mono tabular-nums font-bold">
             {active.battingTeamName} {winPct}% · {active.bowlingTeamName} {100 - winPct}%
           </span>
         </div>
-        <div className="h-3 rounded-full overflow-hidden flex bg-[var(--bg-elevated)]">
-          <div className="bg-emerald-500 transition-all duration-500" style={{ width: `${winPct}%` }} />
-          <div className="bg-amber-400 transition-all duration-500" style={{ width: `${100 - winPct}%` }} />
+        <div className="h-2.5 rounded-sm overflow-hidden flex bg-[var(--bg-elevated)]">
+          <div className="transition-all duration-500" style={{ width: `${winPct}%`, backgroundColor: palette.primary }} />
+          <div className="transition-all duration-500" style={{ width: `${100 - winPct}%`, backgroundColor: palette.amber }} />
         </div>
         <p className="text-[11px] text-[var(--text-secondary)] mt-1.5">
-          Calculated locally from wickets in hand, runs, and balls remaining — for entertainment only.
+          Calculated locally from wickets in hand, runs, and balls remaining — not an official probability.
         </p>
       </section>
 
       {/* Worm chart */}
-      <section className="surface-card rounded-2xl p-4">
-        <h3 className="text-sm font-bold mb-3">Worm — Cumulative Runs</h3>
+      <section className="surface-card rounded-lg p-4">
+        <h3 className="font-[var(--font-display)] text-base font-bold uppercase tracking-wide mb-3">Worm — Cumulative Runs</h3>
         <div className="h-56 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={wormData}>
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
-              <XAxis dataKey="over" tick={{ fontSize: 11, fill: '#94a3b8' }} />
-              <YAxis tick={{ fontSize: 11, fill: '#94a3b8' }} />
-              <Tooltip contentStyle={{ background: '#0e1623', border: '1px solid rgba(148,163,184,0.2)', borderRadius: 12 }} />
-              <Line type="monotone" dataKey={inn1.battingTeamName} stroke="#10b981" strokeWidth={2.5} dot={false} />
+              <CartesianGrid strokeDasharray="3 3" stroke={palette.grid} />
+              <XAxis dataKey="over" tick={{ fontSize: 11, fill: palette.steel }} />
+              <YAxis tick={{ fontSize: 11, fill: palette.steel }} />
+              <Tooltip contentStyle={tooltipStyle} />
+              <Line type="monotone" dataKey={inn1.battingTeamName} stroke={palette.primary} strokeWidth={2.5} dot={false} />
               {inn2 && (
-                <Line type="monotone" dataKey={inn2.battingTeamName} stroke="#f59e0b" strokeWidth={2.5} dot={false} />
+                <Line type="monotone" dataKey={inn2.battingTeamName} stroke={palette.amber} strokeWidth={2.5} dot={false} />
               )}
             </LineChart>
           </ResponsiveContainer>
@@ -128,16 +152,16 @@ export function StatsTab({ scorecard }: { scorecard: MatchScorecard | undefined 
       </section>
 
       {/* Manhattan chart */}
-      <section className="surface-card rounded-2xl p-4">
-        <h3 className="text-sm font-bold mb-3">Manhattan — Runs per Over ({active.battingTeamName})</h3>
+      <section className="surface-card rounded-lg p-4">
+        <h3 className="font-[var(--font-display)] text-base font-bold uppercase tracking-wide mb-3">Manhattan — Runs per Over ({active.battingTeamName})</h3>
         <div className="h-52 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={manhattanData}>
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
-              <XAxis dataKey="over" tick={{ fontSize: 11, fill: '#94a3b8' }} />
-              <YAxis tick={{ fontSize: 11, fill: '#94a3b8' }} />
-              <Tooltip contentStyle={{ background: '#0e1623', border: '1px solid rgba(148,163,184,0.2)', borderRadius: 12 }} />
-              <Bar dataKey="runs" fill="#10b981" radius={[6, 6, 0, 0]} />
+              <CartesianGrid strokeDasharray="3 3" stroke={palette.grid} />
+              <XAxis dataKey="over" tick={{ fontSize: 11, fill: palette.steel }} />
+              <YAxis tick={{ fontSize: 11, fill: palette.steel }} />
+              <Tooltip contentStyle={tooltipStyle} />
+              <Bar dataKey="runs" fill={palette.primary} radius={[3, 3, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -145,22 +169,22 @@ export function StatsTab({ scorecard }: { scorecard: MatchScorecard | undefined 
 
       {/* Match Momentum Index */}
       {momentumData.length > 0 && (
-        <section className="surface-card rounded-2xl p-4">
+        <section className="surface-card rounded-lg p-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
-            <h3 className="text-sm font-bold">Match Momentum Index ({active.battingTeamName})</h3>
-            <span className="text-[10px] text-[var(--text-secondary)]">
-              Heuristic estimate ((runs − 8) − 6×wkts) — not an official statistic
+            <h3 className="font-[var(--font-display)] text-base font-bold uppercase tracking-wide">Match Momentum Index ({active.battingTeamName})</h3>
+            <span className="text-[10px] font-mono text-[var(--text-secondary)]">
+              Heuristic ((runs − 8) − 6×wkts) — estimate only
             </span>
           </div>
           <div className="h-48 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={momentumData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
-                <XAxis dataKey="over" tick={{ fontSize: 11, fill: '#94a3b8' }} />
-                <YAxis tick={{ fontSize: 11, fill: '#94a3b8' }} />
-                <ReferenceLine y={0} stroke="rgba(148,163,184,0.45)" strokeDasharray="3 3" />
-                <Tooltip contentStyle={{ background: '#0e1623', border: '1px solid rgba(148,163,184,0.2)', borderRadius: 12 }} />
-                <Area type="monotone" dataKey="momentum" stroke="#10b981" fill="rgba(16,185,129,0.22)" strokeWidth={2} />
+                <CartesianGrid strokeDasharray="3 3" stroke={palette.grid} />
+                <XAxis dataKey="over" tick={{ fontSize: 11, fill: palette.steel }} />
+                <YAxis tick={{ fontSize: 11, fill: palette.steel }} />
+                <ReferenceLine y={0} stroke={palette.refLine} strokeDasharray="3 3" />
+                <Tooltip contentStyle={tooltipStyle} />
+                <Area type="monotone" dataKey="momentum" stroke={palette.primary} fill={palette.primaryFill} strokeWidth={2} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -169,8 +193,8 @@ export function StatsTab({ scorecard }: { scorecard: MatchScorecard | undefined 
 
       {/* Partnerships & Wagon Wheel */}
       <div className="grid sm:grid-cols-2 gap-4">
-        <section className="surface-card rounded-2xl p-4">
-          <h3 className="text-sm font-bold mb-3">Partnerships</h3>
+        <section className="surface-card rounded-lg p-4">
+          <h3 className="font-[var(--font-display)] text-base font-bold uppercase tracking-wide mb-3">Partnerships</h3>
           <div className="space-y-2.5 text-xs">
             {active.partnerships.map((p) => {
               const max = Math.max(1, ...active.partnerships.map((x) => x.runs));
@@ -180,10 +204,14 @@ export function StatsTab({ scorecard }: { scorecard: MatchScorecard | undefined 
                     <span className="truncate">{p.batter1} &amp; {p.batter2}</span>
                     <span className="font-mono tabular-nums font-bold ml-2">{p.runs}({p.balls})</span>
                   </div>
-                  <div className="h-2 rounded-full bg-[var(--bg-elevated)] overflow-hidden">
+                  <div className="h-2 rounded-sm bg-[var(--bg-elevated)] overflow-hidden">
                     <div
-                      className={`h-full ${p.active ? 'bg-emerald-400' : 'bg-emerald-600/70'}`}
-                      style={{ width: `${Math.max(4, (p.runs / max) * 100)}%` }}
+                      className="h-full"
+                      style={{
+                        width: `${Math.max(4, (p.runs / max) * 100)}%`,
+                        backgroundColor: p.active ? palette.primary : palette.steel,
+                        opacity: p.active ? 1 : 0.65,
+                      }}
                     />
                   </div>
                 </div>
@@ -192,20 +220,20 @@ export function StatsTab({ scorecard }: { scorecard: MatchScorecard | undefined 
           </div>
         </section>
 
-        <section className="surface-card rounded-2xl p-4 flex flex-col items-center">
-          <h3 className="text-sm font-bold self-start mb-2">Wagon Wheel ({wagonShots.length} shots)</h3>
+        <section className="surface-card rounded-lg p-4 flex flex-col items-center">
+          <h3 className="font-[var(--font-display)] text-base font-bold uppercase tracking-wide self-start mb-2">Wagon Wheel ({wagonShots.length} shots)</h3>
           <svg viewBox="0 0 220 220" className="w-48 h-48" role="img" aria-label="Shot zone wagon wheel">
-            <circle cx="110" cy="110" r="98" fill="rgba(16,185,129,0.08)" stroke="rgba(16,185,129,0.45)" strokeWidth="2" />
-            <circle cx="110" cy="110" r="56" fill="none" stroke="rgba(148,163,184,0.28)" strokeDasharray="4 4" />
-            <rect x="106" y="96" width="8" height="28" rx="2" fill="rgba(245,158,11,0.65)" />
+            <circle cx="110" cy="110" r="98" fill={palette.primaryFill} stroke={palette.primary} strokeOpacity="0.55" strokeWidth="1.5" />
+            <circle cx="110" cy="110" r="56" fill="none" stroke={palette.steel} strokeOpacity="0.35" strokeDasharray="4 4" />
+            <rect x="106" y="96" width="8" height="28" rx="1" fill={palette.amber} fillOpacity="0.7" />
             {wagonShots.map((b, i) => {
               const deg = ZONE_ANGLES[b.shotZone ?? ''] ?? 0;
               const rad = ((deg - 90) * Math.PI) / 180;
               const dist = b.runsBat === 6 ? 94 : b.runsBat === 4 ? 86 : b.runsBat >= 2 ? 62 : 42;
               const x2 = 110 + Math.cos(rad) * dist;
               const y2 = 110 + Math.sin(rad) * dist;
-              const color = b.runsBat === 6 ? '#f59e0b' : b.runsBat === 4 ? '#10b981' : '#94a3b8';
-              return <line key={`${b.seq}-${i}`} x1="110" y1="110" x2={x2} y2={y2} stroke={color} strokeWidth={b.runsBat >= 4 ? 2.2 : 1.2} opacity="0.82" />;
+              const color = b.runsBat === 6 ? palette.amber : b.runsBat === 4 ? palette.primary : palette.steel;
+              return <line key={`${b.seq}-${i}`} x1="110" y1="110" x2={x2} y2={y2} stroke={color} strokeWidth={b.runsBat >= 4 ? 2.2 : 1.2} opacity="0.88" />;
             })}
           </svg>
         </section>

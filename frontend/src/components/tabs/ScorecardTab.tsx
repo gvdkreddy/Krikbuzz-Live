@@ -15,18 +15,18 @@ export function ScorecardTab({ scorecard, isLoading, isError, onRetry }: Scoreca
   if (isLoading && !scorecard) {
     return (
       <div className="space-y-3" aria-busy="true">
-        <div className="surface-card rounded-2xl h-48 animate-pulse" />
-        <div className="surface-card rounded-2xl h-36 animate-pulse" />
+        <div className="surface-card rounded-lg h-48 animate-pulse" />
+        <div className="surface-card rounded-lg h-36 animate-pulse" />
       </div>
     );
   }
 
   if (isError && !scorecard) {
     return (
-      <div className="surface-card rounded-2xl p-6 text-center space-y-3">
-        <AlertCircle className="h-8 w-8 text-red-400 mx-auto" />
+      <div className="surface-card rounded-lg p-6 text-center space-y-3">
+        <AlertCircle className="h-8 w-8 text-[var(--accent-wicket)] mx-auto" />
         <p className="text-sm font-medium">Couldn't load the scorecard right now.</p>
-        <button type="button" onClick={onRetry} className="min-h-[44px] px-4 rounded-xl bg-emerald-500 text-slate-950 font-semibold text-sm inline-flex items-center gap-1.5">
+        <button type="button" onClick={onRetry} className="min-h-[44px] px-4 rounded-md bg-[var(--text-primary)] text-[var(--bg-stadium)] font-bold uppercase tracking-wider text-xs inline-flex items-center gap-1.5">
           <RefreshCw className="h-4 w-4" /> Retry
         </button>
       </div>
@@ -35,7 +35,7 @@ export function ScorecardTab({ scorecard, isLoading, isError, onRetry }: Scoreca
 
   if (!scorecard || scorecard.innings.length === 0) {
     return (
-      <div className="surface-card rounded-2xl p-8 text-center text-sm text-[var(--text-secondary)]">
+      <div className="surface-card rounded-lg p-8 text-center text-sm text-[var(--text-secondary)]">
         Scorecard will appear as soon as the first delivery is bowled.
       </div>
     );
@@ -57,9 +57,9 @@ export function ScorecardTab({ scorecard, isLoading, isError, onRetry }: Scoreca
               key={c.innings}
               type="button"
               onClick={() => setSelectedInnings(idx)}
-              className={`min-h-[40px] px-3.5 rounded-xl text-xs font-bold transition ${
+              className={`min-h-[38px] px-3.5 rounded-md text-xs font-bold uppercase tracking-wider transition ${
                 idx === activeIdx
-                  ? 'bg-emerald-500 text-slate-950'
+                  ? 'bg-[var(--text-primary)] text-[var(--bg-stadium)]'
                   : 'surface-card text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
@@ -68,10 +68,10 @@ export function ScorecardTab({ scorecard, isLoading, isError, onRetry }: Scoreca
           ))}
         </div>
 
-        <span className={`inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full ${
+        <span className={`inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-sm ${
           inn.reconciliation.balanced
-            ? 'bg-emerald-500/15 text-emerald-400'
-            : 'bg-red-500/15 text-red-400'
+            ? 'bg-[var(--accent-turf-soft)] text-[var(--accent-turf)]'
+            : 'bg-[#D94C3D]/15 text-[#D94C3D]'
         }`}>
           <CheckCircle2 className="h-3.5 w-3.5" />
           {inn.reconciliation.balanced ? 'Reconciled' : 'Check totals'}
@@ -79,8 +79,8 @@ export function ScorecardTab({ scorecard, isLoading, isError, onRetry }: Scoreca
       </div>
 
       {/* Batting Table */}
-      <section className="surface-card rounded-2xl overflow-hidden">
-        <h3 className="px-4 py-3 text-sm font-bold border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/50">
+      <section className="surface-card rounded-lg overflow-hidden">
+        <h3 className="px-4 py-2.5 text-sm font-extrabold font-[var(--font-display)] uppercase tracking-wider border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]">
           Batting — {inn.battingTeamName}
         </h3>
         <div className="overflow-x-auto">
@@ -100,7 +100,7 @@ export function ScorecardTab({ scorecard, isLoading, isError, onRetry }: Scoreca
                 <tr key={b.player}>
                   <td className="py-2.5 px-4">
                     <div className="font-semibold">
-                      {b.player} {b.notOut && <span className="text-emerald-400">*</span>}
+                      {b.player} {b.notOut && <span className="text-[var(--accent-turf)]">*</span>}
                     </div>
                     <div className="text-[11px] text-[var(--text-secondary)]">{b.dismissal}</div>
                   </td>
@@ -128,8 +128,8 @@ export function ScorecardTab({ scorecard, isLoading, isError, onRetry }: Scoreca
       </section>
 
       {/* Bowling Table */}
-      <section className="surface-card rounded-2xl overflow-hidden">
-        <h3 className="px-4 py-3 text-sm font-bold border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/50">
+      <section className="surface-card rounded-lg overflow-hidden">
+        <h3 className="px-4 py-2.5 text-sm font-extrabold font-[var(--font-display)] uppercase tracking-wider border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]">
           Bowling — {inn.bowlingTeamName}
         </h3>
         <div className="overflow-x-auto">
@@ -151,7 +151,7 @@ export function ScorecardTab({ scorecard, isLoading, isError, onRetry }: Scoreca
                   <td className="py-2.5 px-2 text-right font-mono tabular-nums">{bw.overs}</td>
                   <td className="py-2.5 px-2 text-right tabular-nums text-[var(--text-secondary)]">{bw.maidens}</td>
                   <td className="py-2.5 px-2 text-right tabular-nums">{bw.runs}</td>
-                  <td className="py-2.5 px-2 text-right font-bold tabular-nums text-emerald-400">{bw.wickets}</td>
+                  <td className="py-2.5 px-2 text-right font-bold tabular-nums text-[#D94C3D]">{bw.wickets}</td>
                   <td className="py-2.5 px-4 text-right font-mono tabular-nums text-[var(--text-secondary)]">{bw.economy.toFixed(2)}</td>
                 </tr>
               ))}
@@ -162,7 +162,7 @@ export function ScorecardTab({ scorecard, isLoading, isError, onRetry }: Scoreca
 
       {/* Fall of wickets */}
       {inn.fallOfWickets.length > 0 && (
-        <section className="surface-card rounded-2xl p-4">
+        <section className="surface-card rounded-lg p-4">
           <h3 className="text-sm font-bold mb-2">Fall of Wickets</h3>
           <div className="flex flex-wrap gap-2 text-xs">
             {inn.fallOfWickets.map((f) => (

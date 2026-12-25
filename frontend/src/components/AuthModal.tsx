@@ -43,34 +43,34 @@ export function AuthModal() {
       aria-modal="true"
       aria-labelledby="auth-modal-title"
     >
-      <div className="surface-card w-full max-w-md rounded-2xl p-6 relative">
+      <div className="surface-card w-full max-w-md rounded-lg p-6 relative">
         <button
           type="button"
           onClick={closeAuthModal}
           aria-label="Close sign in dialog"
-          className="absolute right-4 top-4 h-11 w-11 inline-flex items-center justify-center rounded-xl hover:bg-white/10 transition"
+          className="absolute right-4 top-4 h-11 w-11 inline-flex items-center justify-center rounded-md hover:bg-[var(--bg-elevated)] transition"
         >
           <X className="h-5 w-5" />
         </button>
 
-        <div className="flex items-center gap-2 text-emerald-400 mb-2">
-          <ShieldCheck className="h-5 w-5" />
-          <span className="text-xs font-semibold uppercase tracking-wider">Krikbuzz Account</span>
+        <div className="flex items-center gap-2 text-[var(--accent-turf)] mb-2">
+          <ShieldCheck className="h-4 w-4" />
+          <span className="text-[11px] font-bold uppercase tracking-widest">Krikbuzz Account</span>
         </div>
 
-        <h2 id="auth-modal-title" className="text-xl font-bold font-[var(--font-display)]">
+        <h2 id="auth-modal-title" className="text-2xl font-extrabold font-[var(--font-display)] uppercase tracking-wide">
           {mode === 'login' ? 'Sign in to join in' : 'Create your fan account'}
         </h2>
         {authModalReason && (
           <p className="text-sm text-[var(--text-secondary)] mt-1">{authModalReason}</p>
         )}
 
-        <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-black/20 mt-4">
+        <div className="grid grid-cols-2 gap-1 p-1 rounded-md bg-[var(--bg-elevated)] mt-4">
           <button
             type="button"
             onClick={() => { setMode('login'); setError(null); }}
-            className={`min-h-[44px] rounded-lg text-sm font-semibold transition ${
-              mode === 'login' ? 'bg-emerald-500 text-slate-950' : 'text-[var(--text-secondary)]'
+            className={`min-h-[42px] rounded-sm text-xs font-bold uppercase tracking-wider transition ${
+              mode === 'login' ? 'bg-[var(--text-primary)] text-[var(--bg-stadium)]' : 'text-[var(--text-secondary)]'
             }`}
           >
             Log in
@@ -78,8 +78,8 @@ export function AuthModal() {
           <button
             type="button"
             onClick={() => { setMode('signup'); setError(null); }}
-            className={`min-h-[44px] rounded-lg text-sm font-semibold transition ${
-              mode === 'signup' ? 'bg-emerald-500 text-slate-950' : 'text-[var(--text-secondary)]'
+            className={`min-h-[42px] rounded-sm text-xs font-bold uppercase tracking-wider transition ${
+              mode === 'signup' ? 'bg-[var(--text-primary)] text-[var(--bg-stadium)]' : 'text-[var(--text-secondary)]'
             }`}
           >
             Sign up
@@ -100,7 +100,7 @@ export function AuthModal() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g. Rohan"
-                className="w-full min-h-[44px] rounded-xl px-3.5 bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-sm"
+                className="w-full min-h-[44px] rounded-md px-3.5 bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-sm"
               />
             </div>
           )}
@@ -117,7 +117,7 @@ export function AuthModal() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="fan@example.com"
-              className="w-full min-h-[44px] rounded-xl px-3.5 bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-sm"
+              className="w-full min-h-[44px] rounded-md px-3.5 bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-sm"
             />
           </div>
 
@@ -134,12 +134,12 @@ export function AuthModal() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="w-full min-h-[44px] rounded-xl px-3.5 bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-sm"
+              className="w-full min-h-[44px] rounded-md px-3.5 bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-sm"
             />
           </div>
 
           {error && (
-            <div role="alert" className="rounded-xl border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-400">
+            <div role="alert" className="rounded-md border border-[#D94C3D]/40 bg-[#D94C3D]/10 px-3 py-2 text-sm text-[var(--accent-wicket)]">
               {error}
             </div>
           )}
@@ -147,7 +147,7 @@ export function AuthModal() {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full min-h-[44px] rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-bold text-sm transition"
+            className="w-full min-h-[44px] rounded-md bg-[var(--text-primary)] hover:opacity-90 disabled:opacity-50 text-[var(--bg-stadium)] font-bold uppercase tracking-wider text-xs transition"
           >
             {submitting ? 'Please wait…' : mode === 'login' ? 'Log in' : 'Create account'}
           </button>

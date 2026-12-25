@@ -1,13 +1,13 @@
 import type { AvatarPreset } from '../types/api';
 
 export const AVATAR_PRESETS: { id: AvatarPreset; label: string; gradient: string; text: string }[] = [
-  { id: 'initials', label: 'Classic', gradient: 'from-emerald-500 to-teal-700', text: 'text-slate-950' },
-  { id: 'pitch', label: 'Pitch Green', gradient: 'from-lime-400 to-emerald-600', text: 'text-slate-950' },
-  { id: 'floodlight', label: 'Floodlight', gradient: 'from-amber-300 to-orange-500', text: 'text-slate-950' },
-  { id: 'blaze', label: 'Crimson', gradient: 'from-rose-400 to-red-600', text: 'text-white' },
-  { id: 'royal', label: 'Royal Blue', gradient: 'from-sky-400 to-indigo-600', text: 'text-white' },
-  { id: 'ember', label: 'Sunset', gradient: 'from-fuchsia-400 to-amber-500', text: 'text-slate-950' },
-  { id: 'midnight', label: 'Midnight', gradient: 'from-slate-600 to-slate-900', text: 'text-emerald-300' },
+  { id: 'initials', label: 'Navy', gradient: 'from-[#162B36] to-[#101820]', text: 'text-[#F1EFE8]' },
+  { id: 'pitch', label: 'Pitch', gradient: 'from-[#5A7550] to-[#3D5A35]', text: 'text-[#F1EFE8]' },
+  { id: 'floodlight', label: 'Amber', gradient: 'from-[#D8A95A] to-[#A16207]', text: 'text-[#101820]' },
+  { id: 'blaze', label: 'Cricket Red', gradient: 'from-[#D94C3D] to-[#9E2E22]', text: 'text-[#F1EFE8]' },
+  { id: 'royal', label: 'Slate', gradient: 'from-[#3B5B6E] to-[#1B2832]', text: 'text-[#F1EFE8]' },
+  { id: 'ember', label: 'Ivory', gradient: 'from-[#F1EFE8] to-[#D4CFC1]', text: 'text-[#101820]' },
+  { id: 'midnight', label: 'Charcoal', gradient: 'from-[#2A3945] to-[#101820]', text: 'text-[#B5C99A]' },
 ];
 
 function getInitials(name: string): string {

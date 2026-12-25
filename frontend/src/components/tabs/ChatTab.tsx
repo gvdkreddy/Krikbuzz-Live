@@ -107,21 +107,21 @@ export function ChatTab({ matchId }: { matchId: string }) {
   };
 
   return (
-    <section className="surface-card rounded-2xl flex flex-col h-[56vh] min-h-[380px] max-h-[600px] overflow-hidden">
-      <div className="px-4 py-3 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/50 flex items-center justify-between text-xs">
-        <span className="font-bold text-sm">Fan Chat</span>
-        <span className="text-[var(--text-secondary)]">5 msgs / 10s · Moderated</span>
+    <section className="surface-card rounded-lg flex flex-col h-[56vh] min-h-[380px] max-h-[600px] overflow-hidden">
+      <div className="px-4 py-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] flex items-center justify-between text-xs">
+        <span className="font-[var(--font-display)] text-base font-bold uppercase tracking-wide">Matchday Chat</span>
+        <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-secondary)]">5 msgs / 10s · Moderated</span>
       </div>
 
       <div className="relative flex-1 min-h-0 flex flex-col">
         <div
           ref={scrollContainerRef}
           onScroll={handleScroll}
-          className="flex-1 overflow-y-auto px-4 py-3 space-y-2.5"
+          className="flex-1 overflow-y-auto px-4 py-3 space-y-2"
         >
         {chatQuery.isLoading && chatMessages.length === 0 ? (
           <div className="space-y-2 animate-pulse">
-            {[1, 2, 3].map((i) => <div key={i} className="h-10 rounded-xl bg-[var(--bg-elevated)]" />)}
+            {[1, 2, 3].map((i) => <div key={i} className="h-9 rounded-md bg-[var(--bg-elevated)]" />)}
           </div>
         ) : chatMessages.length === 0 ? (
           <p className="text-sm text-[var(--text-secondary)] text-center py-8">
@@ -129,9 +129,9 @@ export function ChatTab({ matchId }: { matchId: string }) {
           </p>
         ) : (
           chatMessages.map((m) => (
-            <div key={m.id} className="flex items-start justify-between gap-2 text-sm group">
-              <div className="min-w-0">
-                <span className="font-bold text-emerald-400 mr-2 text-xs">{m.userName}</span>
+            <div key={m.id} className="flex items-start justify-between gap-2 text-sm py-1 border-b border-[var(--border-subtle)] last:border-0 group">
+              <div className="min-w-0 leading-snug">
+                <span className="font-bold text-[var(--accent-turf)] mr-2 text-xs uppercase tracking-wide">{m.userName}</span>
                 {/* Plain text rendering only — React auto-escapes HTML */}
                 <span className="break-words">{m.text}</span>
               </div>
@@ -141,7 +141,7 @@ export function ChatTab({ matchId }: { matchId: string }) {
                     type="button"
                     aria-label="Delete message"
                     onClick={() => void handleDelete(m.id)}
-                    className="p-1.5 rounded hover:bg-red-500/20 text-red-400"
+                    className="p-1.5 rounded-sm hover:bg-[#D94C3D]/20 text-[var(--accent-wicket)]"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -149,7 +149,7 @@ export function ChatTab({ matchId }: { matchId: string }) {
                     type="button"
                     aria-label="Mute user"
                     onClick={() => void handleMute(m.userId)}
-                    className="p-1.5 rounded hover:bg-amber-500/20 text-amber-400"
+                    className="p-1.5 rounded-sm hover:bg-[#D8A95A]/20 text-[var(--accent-amber)]"
                   >
                     <VolumeX className="h-3.5 w-3.5" />
                   </button>
@@ -164,7 +164,7 @@ export function ChatTab({ matchId }: { matchId: string }) {
           <button
             type="button"
             onClick={scrollToBottom}
-            className="absolute bottom-3 left-1/2 -translate-x-1/2 min-h-[34px] px-3.5 rounded-full bg-emerald-500 text-slate-950 text-xs font-bold shadow-lg inline-flex items-center gap-1 hover:bg-emerald-400 transition"
+            className="absolute bottom-3 left-1/2 -translate-x-1/2 min-h-[34px] px-3.5 rounded-md bg-[var(--text-primary)] text-[var(--bg-stadium)] text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1 hover:opacity-90 transition"
           >
             <ArrowDown className="h-3.5 w-3.5" />
             {unreadCount} new {unreadCount === 1 ? 'message' : 'messages'}
@@ -172,9 +172,9 @@ export function ChatTab({ matchId }: { matchId: string }) {
         )}
       </div>
 
-      <form onSubmit={handleSend} className="p-3 border-t border-[var(--border-subtle)] space-y-2 bg-[var(--bg-elevated)]/30">
+      <form onSubmit={handleSend} className="p-3 border-t border-[var(--border-subtle)] space-y-2 bg-[var(--bg-elevated)]/60">
         {error && (
-          <div role="alert" className="text-xs text-red-400 px-2">
+          <div role="alert" className="text-xs text-[var(--accent-wicket)] px-1">
             {error}
           </div>
         )}
@@ -186,18 +186,18 @@ export function ChatTab({ matchId }: { matchId: string }) {
             onChange={(e) => setText(e.target.value)}
             placeholder={user ? 'Share your take (max 300 chars)…' : 'Sign in to join fan chat…'}
             aria-label="Chat message"
-            className="flex-1 min-h-[44px] rounded-xl px-3.5 bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-sm"
+            className="flex-1 min-h-[44px] rounded-md px-3.5 bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-sm placeholder:text-[var(--text-secondary)]"
           />
           <button
             type="submit"
             disabled={sending || cooldownSec > 0}
             aria-label="Send message"
-            className="min-h-[44px] min-w-[44px] px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-bold inline-flex items-center justify-center gap-1 text-sm"
+            className="min-h-[44px] min-w-[44px] px-3.5 rounded-md bg-[var(--text-primary)] hover:opacity-90 disabled:opacity-50 text-[var(--bg-stadium)] font-bold inline-flex items-center justify-center gap-1 text-sm transition"
           >
             {cooldownSec > 0 ? `${cooldownSec}s` : <Send className="h-4 w-4" />}
           </button>
         </div>
-        <div className="text-[11px] text-right text-[var(--text-secondary)] tabular-nums">
+        <div className="text-[10px] font-mono text-right text-[var(--text-secondary)] tabular-nums">
           {text.length}/300
         </div>
       </form>

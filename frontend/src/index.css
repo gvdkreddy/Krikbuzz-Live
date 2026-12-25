@@ -1,37 +1,50 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Space Grotesk", "Inter", system-ui, sans-serif;
+  --font-display: "Barlow Condensed", "Inter", system-ui, sans-serif;
   --font-sans: "Inter", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Krikbuzz Broadcast Palette */
+  --color-kb-navy: #101820;
+  --color-kb-charcoal: #162B36;
+  --color-kb-surface: #1B2832;
+  --color-kb-ivory: #F1EFE8;
+  --color-kb-red: #D94C3D;
+  --color-kb-lime: #B5C99A;
+  --color-kb-steel: #929DA5;
 }
 
+/* Light editorial theme (Warm Ivory paper) */
 :root {
-  --bg-stadium: #f1f5f9;
-  --bg-surface: #ffffff;
-  --bg-elevated: #e2e8f0;
-  --border-subtle: rgba(15, 23, 42, 0.12);
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --accent-turf: #059669;
-  --accent-turf-soft: rgba(5, 150, 105, 0.12);
-  --accent-amber: #d97706;
-  --accent-wicket: #dc2626;
-  --shadow-glow: 0 8px 32px rgba(15, 23, 42, 0.08);
+  --bg-stadium: #F1EFE8;
+  --bg-surface: #FFFFFF;
+  --bg-elevated: #E5E2D9;
+  --border-subtle: rgba(16, 24, 32, 0.14);
+  --text-primary: #101820;
+  --text-secondary: #4C5A64;
+  --accent-turf: #3D5A35;
+  --accent-turf-soft: rgba(61, 90, 53, 0.10);
+  --accent-amber: #A16207;
+  --accent-wicket: #C43D2F;
+  --accent-live: #C43D2F;
+  --shadow-card: 0 1px 2px rgba(16, 24, 32, 0.06);
 }
 
+/* Dark broadcast theme (Midnight Navy — flat, crisp, zero neon glow) */
 .dark {
-  --bg-stadium: #070c14;
-  --bg-surface: #0e1623;
-  --bg-elevated: #152134;
-  --border-subtle: rgba(148, 163, 184, 0.14);
-  --text-primary: #f8fafc;
-  --text-secondary: #94a3b8;
-  --accent-turf: #10b981;
-  --accent-turf-soft: rgba(16, 185, 129, 0.14);
-  --accent-amber: #f59e0b;
-  --accent-wicket: #ef4444;
-  --shadow-glow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  --bg-stadium: #101820;
+  --bg-surface: #1B2832;
+  --bg-elevated: #162B36;
+  --border-subtle: rgba(241, 239, 232, 0.11);
+  --text-primary: #F1EFE8;
+  --text-secondary: #929DA5;
+  --accent-turf: #B5C99A;
+  --accent-turf-soft: rgba(181, 201, 154, 0.12);
+  --accent-amber: #D8A95A;
+  --accent-wicket: #D94C3D;
+  --accent-live: #D94C3D;
+  --shadow-card: 0 2px 6px rgba(0, 0, 0, 0.25);
 }
 
 html, body {
@@ -42,39 +55,37 @@ html, body {
   overflow-x: clip;
 }
 
-.dark body {
-  background-image:
-    radial-gradient(ellipse 90% 40% at 50% -10%, rgba(16, 185, 129, 0.18), transparent 65%),
-    radial-gradient(ellipse 60% 35% at 95% 0%, rgba(245, 158, 11, 0.09), transparent 60%);
-  background-attachment: fixed;
-}
-
 .surface-card {
   background-color: var(--bg-surface);
   border: 1px solid var(--border-subtle);
-  box-shadow: var(--shadow-glow);
+  box-shadow: var(--shadow-card);
+}
+
+.broadcast-bar {
+  background-color: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
-/* Visible accessible focus ring */
+/* Clear accessible keyboard focus */
 *:focus-visible {
   outline: 2px solid var(--accent-turf);
   outline-offset: 2px;
 }
 
-/* Smooth non-blocking celebration animation respecting prefers-reduced-motion */
-@keyframes pulseBanner {
-  0% { transform: scale(0.92); opacity: 0; }
-  15% { transform: scale(1.03); opacity: 1; }
-  85% { transform: scale(1); opacity: 1; }
-  100% { transform: scale(0.98); opacity: 0; }
+/* Restrained broadcast event flash (respects reduced motion) */
+@keyframes broadcastFlash {
+  0% { transform: translateY(-4px); opacity: 0; }
+  12% { transform: translateY(0); opacity: 1; }
+  85% { transform: translateY(0); opacity: 1; }
+  100% { transform: translateY(-2px); opacity: 0; }
 }
 
 .event-flash {
-  animation: pulseBanner 2.2s ease-out forwards;
+  animation: broadcastFlash 2.2s ease-out forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {

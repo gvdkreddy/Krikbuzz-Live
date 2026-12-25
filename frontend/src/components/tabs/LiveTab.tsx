@@ -18,15 +18,15 @@ interface LiveTabProps {
 }
 
 function outcomeBadge(b: BallMessage): { label: string; cls: string } {
-  if (b.wicketType) return { label: 'W', cls: 'bg-red-500 text-white' };
-  if (b.extraType === 'wide') return { label: b.extras > 1 ? `Wd+${b.extras - 1}` : 'Wd', cls: 'bg-sky-500/20 text-sky-300 border border-sky-400/30' };
-  if (b.extraType === 'no_ball') return { label: b.runsBat > 0 ? `Nb+${b.runsBat}` : 'Nb', cls: 'bg-sky-500/20 text-sky-300 border border-sky-400/30' };
-  if (b.extraType === 'bye') return { label: `${b.extras}B`, cls: 'bg-slate-500/20 text-[var(--text-secondary)]' };
-  if (b.extraType === 'leg_bye') return { label: `${b.extras}Lb`, cls: 'bg-slate-500/20 text-[var(--text-secondary)]' };
-  if (b.runsBat === 6) return { label: '6', cls: 'bg-amber-400 text-slate-950' };
-  if (b.runsBat === 4) return { label: '4', cls: 'bg-emerald-500 text-slate-950' };
-  if (b.runsBat === 0) return { label: '0', cls: 'bg-[var(--bg-elevated)] text-[var(--text-secondary)]' };
-  return { label: String(b.runsBat), cls: 'bg-emerald-500/15 text-emerald-300' };
+  if (b.wicketType) return { label: 'W', cls: 'bg-[#D94C3D] text-white' };
+  if (b.extraType === 'wide') return { label: b.extras > 1 ? `Wd+${b.extras - 1}` : 'Wd', cls: 'bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-subtle)]' };
+  if (b.extraType === 'no_ball') return { label: b.runsBat > 0 ? `Nb+${b.runsBat}` : 'Nb', cls: 'bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-subtle)]' };
+  if (b.extraType === 'bye') return { label: `${b.extras}B`, cls: 'bg-[var(--bg-elevated)] text-[var(--text-secondary)]' };
+  if (b.extraType === 'leg_bye') return { label: `${b.extras}Lb`, cls: 'bg-[var(--bg-elevated)] text-[var(--text-secondary)]' };
+  if (b.runsBat === 6) return { label: '6', cls: 'bg-[#D8A95A] text-[#101820]' };
+  if (b.runsBat === 4) return { label: '4', cls: 'bg-[#B5C99A] text-[#101820]' };
+  if (b.runsBat === 0) return { label: '0', cls: 'bg-transparent border border-[var(--border-subtle)] text-[var(--text-secondary)]' };
+  return { label: String(b.runsBat), cls: 'bg-[var(--bg-elevated)] text-[var(--text-primary)]' };
 }
 
 export function LiveTab({ matchId, loading }: LiveTabProps) {
@@ -68,7 +68,7 @@ export function LiveTab({ matchId, loading }: LiveTabProps) {
     return (
       <div className="space-y-3" aria-busy="true" aria-label="Loading live feed">
         {[1, 2, 3, 4].map((i) => (
-          <div key={i} className="surface-card rounded-2xl p-4 animate-pulse h-20" />
+          <div key={i} className="surface-card rounded-lg p-4 animate-pulse h-20" />
         ))}
       </div>
     );
@@ -90,21 +90,21 @@ export function LiveTab({ matchId, loading }: LiveTabProps) {
               type="button"
               onClick={() => void sendReaction(emoji)}
               aria-label={`React with ${emoji}`}
-              className="min-h-[40px] min-w-[40px] rounded-xl surface-card hover:bg-emerald-500/15 transition text-base inline-flex items-center justify-center"
+              className="min-h-[40px] min-w-[40px] rounded-md surface-card hover:bg-[var(--bg-elevated)] transition text-base inline-flex items-center justify-center"
             >
               {emoji}
             </button>
           ))}
         </div>
 
-        <div className="inline-flex items-center rounded-xl p-1 surface-card gap-0.5" role="group" aria-label="Commentary language">
+        <div className="inline-flex items-center rounded-md p-0.5 surface-card gap-0.5" role="group" aria-label="Commentary language">
           {LANG_OPTIONS.map((opt) => (
             <button
               key={opt.id}
               type="button"
               onClick={() => setLang(opt.id)}
-              className={`min-h-[34px] px-2.5 rounded-lg text-xs font-semibold transition ${
-                lang === opt.id ? 'bg-emerald-500 text-slate-950' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              className={`min-h-[32px] px-2.5 rounded-sm text-xs font-bold transition ${
+                lang === opt.id ? 'bg-[var(--text-primary)] text-[var(--bg-stadium)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               {opt.label}
@@ -128,8 +128,8 @@ export function LiveTab({ matchId, loading }: LiveTabProps) {
       {summaries.length > 0 && (
         <div className="space-y-2">
           {summaries.map((s) => (
-            <section key={`${s.gameNo}-${s.innings}`} className="surface-card rounded-2xl p-4 border-l-4 border-l-amber-400">
-              <div className="flex items-center gap-1.5 text-amber-400 text-xs font-bold uppercase tracking-wider mb-1">
+            <section key={`${s.gameNo}-${s.innings}`} className="surface-card rounded-lg p-4 border-l-[3px] border-l-[#D8A95A]">
+              <div className="flex items-center gap-1.5 text-[var(--accent-amber)] text-[11px] font-bold uppercase tracking-wider mb-1">
                 <Sparkles className="h-3.5 w-3.5" />
                 Innings {s.innings} Summary
                 <span className="ml-auto text-[10px] font-medium opacity-75">{s.source === 'gemini' ? 'AI' : 'Recap'}</span>
@@ -147,7 +147,7 @@ export function LiveTab({ matchId, loading }: LiveTabProps) {
 
       {/* Empty state */}
       {displayedOvers.length === 0 ? (
-        <div className="surface-card rounded-2xl p-8 text-center">
+        <div className="surface-card rounded-lg p-8 text-center">
           <p className="font-semibold">Waiting for the next delivery…</p>
           <p className="text-sm text-[var(--text-secondary)] mt-1">
             The match simulator broadcasts a fresh ball every 2.5 seconds.
@@ -156,15 +156,15 @@ export function LiveTab({ matchId, loading }: LiveTabProps) {
       ) : (
         <div className="space-y-4">
           {displayedOvers.map((over) => (
-            <section key={over.key} className="surface-card rounded-2xl overflow-hidden">
-              <div className="flex items-center justify-between px-4 py-2.5 bg-[var(--bg-elevated)]/60 border-b border-[var(--border-subtle)] text-xs">
-                <div className="flex items-center gap-2 font-bold">
-                  <span className="text-emerald-400">OVER {over.overNo}</span>
+            <section key={over.key} className="surface-card rounded-lg overflow-hidden">
+              <div className="flex items-center justify-between px-4 py-2 bg-[var(--bg-elevated)] border-b border-[var(--border-subtle)] text-xs">
+                <div className="flex items-center gap-2 font-bold uppercase tracking-wider">
+                  <span className="text-[var(--accent-turf)] font-[var(--font-display)] text-sm">Over {over.overNo}</span>
                   <span className="text-[var(--text-secondary)] font-normal">Inn {over.innings}</span>
                 </div>
                 <div className="font-mono tabular-nums font-semibold">
                   {over.runs} run{over.runs === 1 ? '' : 's'}
-                  {over.wickets > 0 && <span className="text-red-400 ml-2">{over.wickets} wkt</span>}
+                  {over.wickets > 0 && <span className="text-[#D94C3D] ml-2">{over.wickets} wkt</span>}
                 </div>
               </div>
 
@@ -206,7 +206,7 @@ export function LiveTab({ matchId, loading }: LiveTabProps) {
             <button
               type="button"
               onClick={() => setVisibleOvers((v) => v + 5)}
-              className="w-full min-h-[44px] surface-card rounded-xl inline-flex items-center justify-center gap-1.5 text-sm font-semibold hover:bg-white/5 transition"
+              className="w-full min-h-[44px] surface-card rounded-md inline-flex items-center justify-center gap-1.5 text-xs font-bold uppercase tracking-wider hover:bg-[var(--bg-elevated)] transition"
             >
               <ChevronDown className="h-4 w-4" />
               Show earlier overs ({groupedOvers.length - visibleOvers} more)

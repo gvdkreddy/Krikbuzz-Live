@@ -38,7 +38,7 @@ export function ProfileMenu() {
         aria-expanded={open}
         aria-haspopup="menu"
         aria-label="Account menu"
-        className="min-h-[38px] pl-1 pr-2 rounded-full inline-flex items-center gap-1.5 border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/60 hover:bg-white/10 transition"
+        className="min-h-[36px] pl-1 pr-2 rounded-md inline-flex items-center gap-1.5 border border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:opacity-90 transition"
       >
         <ProfileAvatar name={user.name} size="sm" />
         <span className="hidden sm:inline text-xs font-semibold max-w-[92px] truncate">{user.name}</span>
@@ -48,7 +48,7 @@ export function ProfileMenu() {
       {open && (
         <div
           role="menu"
-          className="absolute right-0 mt-2 w-52 rounded-2xl surface-card border border-[var(--border-subtle)] shadow-2xl py-1.5 z-50"
+          className="absolute right-0 mt-2 w-52 rounded-lg surface-card border border-[var(--border-subtle)] py-1 z-50"
         >
           <div className="px-3.5 py-2 border-b border-[var(--border-subtle)]">
             <div className="text-xs font-bold truncate">{user.name}</div>
@@ -59,27 +59,27 @@ export function ProfileMenu() {
             role="menuitem"
             to="/profile"
             onClick={() => setOpen(false)}
-            className="flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-medium hover:bg-white/5 transition"
+            className="flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium hover:bg-[var(--bg-elevated)] transition"
           >
-            <User className="h-4 w-4 text-emerald-400" />
+            <User className="h-3.5 w-3.5 text-[var(--accent-turf)]" />
             My Profile
           </Link>
           <Link
             role="menuitem"
             to="/profile/edit"
             onClick={() => setOpen(false)}
-            className="flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-medium hover:bg-white/5 transition"
+            className="flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium hover:bg-[var(--bg-elevated)] transition"
           >
-            <Pencil className="h-4 w-4 text-sky-400" />
+            <Pencil className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
             Edit Profile
           </Link>
           <Link
             role="menuitem"
             to="/profile/settings"
             onClick={() => setOpen(false)}
-            className="flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-medium hover:bg-white/5 transition"
+            className="flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium hover:bg-[var(--bg-elevated)] transition"
           >
-            <Settings className="h-4 w-4 text-[var(--text-secondary)]" />
+            <Settings className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
             Account Settings
           </Link>
 
@@ -88,9 +88,9 @@ export function ProfileMenu() {
               role="menuitem"
               to="/admin"
               onClick={() => setOpen(false)}
-              className="flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-medium text-amber-400 hover:bg-amber-400/10 transition"
+              className="flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-[var(--accent-amber)] hover:bg-[#D8A95A]/10 transition"
             >
-              <Shield className="h-4 w-4" />
+              <Shield className="h-3.5 w-3.5" />
               Admin Console
             </Link>
           )}
@@ -104,9 +104,9 @@ export function ProfileMenu() {
                 logout();
                 navigate('/');
               }}
-              className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-medium text-red-400 hover:bg-red-500/10 transition text-left"
+              className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-[var(--accent-wicket)] hover:bg-[#D94C3D]/10 transition text-left"
             >
-              <LogOut className="h-4 w-4" />
+              <LogOut className="h-3.5 w-3.5" />
               Sign Out
             </button>
           </div>

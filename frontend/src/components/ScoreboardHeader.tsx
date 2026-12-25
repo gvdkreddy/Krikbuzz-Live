@@ -11,12 +11,12 @@ interface ScoreboardProps {
 }
 
 function ballBadgeClass(badge: string): string {
-  if (badge === 'W') return 'bg-red-500 text-white border-red-400';
-  if (badge === '6') return 'bg-amber-400 text-slate-950 border-amber-300';
-  if (badge === '4') return 'bg-emerald-500 text-slate-950 border-emerald-400';
-  if (badge.startsWith('Wd') || badge.startsWith('Nb')) return 'bg-sky-500/20 text-sky-300 border-sky-400/40';
-  if (badge === '0') return 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)]';
-  return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
+  if (badge === 'W') return 'bg-[#D94C3D] text-white border-[#D94C3D]';
+  if (badge === '6') return 'bg-[#D8A95A] text-[#101820] border-[#D8A95A]';
+  if (badge === '4') return 'bg-[#B5C99A] text-[#101820] border-[#B5C99A]';
+  if (badge.startsWith('Wd') || badge.startsWith('Nb')) return 'bg-[var(--bg-elevated)] text-[var(--text-primary)] border-[var(--border-subtle)]';
+  if (badge === '0') return 'bg-transparent text-[var(--text-secondary)] border-[var(--border-subtle)]';
+  return 'bg-[var(--bg-elevated)] text-[var(--text-primary)] border-[var(--border-subtle)]';
 }
 
 export function ScoreboardHeader({ match, scorecard, lastUpdatedAt }: ScoreboardProps) {
@@ -63,33 +63,33 @@ export function ScoreboardHeader({ match, scorecard, lastUpdatedAt }: Scoreboard
 
   const connColor =
     connectionState === 'live'
-      ? 'text-emerald-400 bg-emerald-500/15 border-emerald-500/30'
+      ? 'text-[#F1EFE8] bg-[#D94C3D] border-[#D94C3D]'
       : connectionState === 'reconnecting'
-        ? 'text-amber-400 bg-amber-500/15 border-amber-500/30'
-        : 'text-red-400 bg-red-500/15 border-red-500/30';
+        ? 'text-[#101820] bg-[#D8A95A] border-[#D8A95A]'
+        : 'text-[var(--text-secondary)] bg-[var(--bg-elevated)] border-[var(--border-subtle)]';
 
   const connLabel =
     connectionState === 'live' ? 'Live' : connectionState === 'reconnecting' ? 'Reconnecting' : 'Offline';
 
   return (
-    <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-stadium)]/92 backdrop-blur-md">
-      <div className="max-w-5xl mx-auto px-3 sm:px-4 pt-2.5 pb-2.5">
-        {/* Top bar: brand + live pill + presence + theme + auth */}
-        <div className="flex items-center justify-between gap-2 mb-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <Link to="/" className="font-bold text-base sm:text-lg tracking-tight font-[var(--font-display)] flex items-center gap-1.5 shrink-0">
-              <span className="inline-block h-2.5 w-2.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#10b981]" />
-              <span>Krikbuzz<span className="text-emerald-400">Live</span></span>
+    <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-stadium)]">
+      <div className="max-w-6xl mx-auto px-3 sm:px-4 pt-2 pb-2">
+        {/* Top broadcast masthead */}
+        <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border-subtle)]">
+          <div className="flex items-center gap-3 min-w-0">
+            <Link to="/" className="font-extrabold text-xl tracking-tight font-[var(--font-display)] uppercase flex items-center gap-2 shrink-0 leading-none">
+              <span className="inline-block h-4 w-1.5 bg-[#D94C3D] rounded-[1px]" aria-hidden="true" />
+              <span>Krikbuzz<span className="text-[var(--accent-turf)] ml-1 font-bold">Live</span></span>
             </Link>
-            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${connColor}`}>
-              <Radio className="h-3 w-3" aria-hidden="true" />
+            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-sm text-[10px] font-bold uppercase tracking-wider border ${connColor}`}>
+              <Radio className="h-2.5 w-2.5" aria-hidden="true" />
               {connLabel}
               {latencyMs !== null && connectionState === 'live' && (
-                <span className="font-mono tabular-nums opacity-85 ml-0.5">{latencyMs}ms</span>
+                <span className="font-mono tabular-nums opacity-90 ml-0.5">{latencyMs}ms</span>
               )}
             </span>
-            <span className="hidden sm:inline-flex items-center gap-1 text-xs text-[var(--text-secondary)]">
-              <Users className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-[var(--text-secondary)] font-mono">
+              <Users className="h-3 w-3" aria-hidden="true" />
               <span className="tabular-nums">{presenceCount}</span>
             </span>
           </div>
@@ -99,7 +99,7 @@ export function ScoreboardHeader({ match, scorecard, lastUpdatedAt }: Scoreboard
               type="button"
               onClick={toggleTheme}
               aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
-              className="min-h-[38px] min-w-[38px] rounded-lg inline-flex items-center justify-center border border-[var(--border-subtle)] hover:bg-white/5 transition"
+              className="min-h-[36px] min-w-[36px] rounded-md inline-flex items-center justify-center border border-[var(--border-subtle)] hover:bg-[var(--bg-elevated)] transition"
             >
               {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
@@ -109,7 +109,7 @@ export function ScoreboardHeader({ match, scorecard, lastUpdatedAt }: Scoreboard
               <button
                 type="button"
                 onClick={() => openAuthModal('Sign in to predict overs, chat live, and ask the match.')}
-                className="min-h-[38px] px-3 rounded-lg inline-flex items-center gap-1.5 text-xs font-bold bg-emerald-500 text-slate-950 hover:bg-emerald-400 transition"
+                className="min-h-[36px] px-3 rounded-md inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider bg-[var(--text-primary)] text-[var(--bg-stadium)] hover:opacity-90 transition"
               >
                 <LogIn className="h-3.5 w-3.5" />
                 <span>Sign in</span>
@@ -118,91 +118,85 @@ export function ScoreboardHeader({ match, scorecard, lastUpdatedAt }: Scoreboard
           </div>
         </div>
 
-        {/* Sticky compact scoreboard */}
-        <div className="surface-card rounded-2xl px-3.5 py-2.5 sm:px-4 sm:py-3 relative overflow-hidden">
+        {/* Compact broadcast scoreboard strip */}
+        <div className="pt-2.5 pb-1 relative">
           {flashEvent && (
             <div
               key={flashEvent.id}
               aria-hidden="true"
-              className={`event-flash pointer-events-none absolute right-3 top-2 px-3 py-1 rounded-full text-xs font-black tracking-wider uppercase ${
+              className={`event-flash pointer-events-none absolute right-0 top-2 px-2.5 py-0.5 rounded-sm text-[11px] font-extrabold tracking-widest uppercase ${
                 flashEvent.kind === 'wicket'
-                  ? 'bg-red-500 text-white'
+                  ? 'bg-[#D94C3D] text-white'
                   : flashEvent.kind === 'six'
-                    ? 'bg-amber-400 text-slate-950'
-                    : 'bg-emerald-400 text-slate-950'
+                    ? 'bg-[#D8A95A] text-[#101820]'
+                    : 'bg-[#B5C99A] text-[#101820]'
               }`}
             >
               {flashEvent.label}
             </div>
           )}
 
-          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
-                <span className="px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300 border border-amber-400/40 text-[9px] font-black uppercase tracking-wider">
-                  DEMO
+          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-1.5">
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 min-w-0">
+              <span className="px-1.5 py-0.5 rounded-sm bg-[#D8A95A] text-[#101820] text-[9px] font-black uppercase tracking-wider self-center">
+                Demo
+              </span>
+              <span className="font-[var(--font-display)] text-lg sm:text-xl font-bold uppercase tracking-wide text-[var(--accent-turf)]">
+                {activeCard?.battingTeamName ?? match?.teamHome.name ?? 'Loading…'}
+              </span>
+              <span className="font-[var(--font-display)] text-3xl sm:text-4xl font-extrabold tabular-nums leading-none tracking-tight">
+                {runs}/{wickets}
+              </span>
+              <span className="text-xs sm:text-sm font-mono tabular-nums text-[var(--text-secondary)]">
+                ({overs})
+              </span>
+              <span className="hidden sm:inline text-xs text-[var(--text-secondary)]">
+                vs {activeCard?.bowlingTeamName ?? match?.teamAway.shortName ?? ''}
+              </span>
+              {scorecard?.nextBallFreeHit && (
+                <span className="px-1.5 py-0.5 rounded-sm text-[10px] font-bold uppercase bg-[#D94C3D]/20 text-[#D94C3D] border border-[#D94C3D]/40">
+                  Free Hit
                 </span>
-                <span className="font-semibold text-emerald-400 uppercase tracking-wide">
-                  {activeCard?.battingTeamName ?? match?.teamHome.name ?? 'Loading…'}
-                </span>
-                <span>vs {activeCard?.bowlingTeamName ?? match?.teamAway.shortName ?? ''}</span>
-                {scorecard && (
-                  <span className="hidden sm:inline opacity-75">• Game #{scorecard.gameNo} • Inn {scorecard.currentInnings}</span>
-                )}
-              </div>
-              <div className="flex items-baseline gap-2.5 mt-0.5">
-                <span className="text-3xl sm:text-4xl font-bold font-[var(--font-display)] tabular-nums tracking-tight">
-                  {runs}/{wickets}
-                </span>
-                <span className="text-sm sm:text-base font-mono tabular-nums text-[var(--text-secondary)]">
-                  ({overs})
-                </span>
-                {scorecard?.nextBallFreeHit && (
-                  <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase bg-amber-400/20 text-amber-300 border border-amber-400/40">
-                    Free Hit
-                  </span>
-                )}
-              </div>
+              )}
             </div>
 
-            <div className="flex items-center gap-3 text-xs sm:text-sm tabular-nums font-mono">
+            <div className="flex items-center gap-4 text-xs font-mono tabular-nums">
               <div>
                 <span className="text-[var(--text-secondary)] mr-1">CRR</span>
-                <span className="font-bold">{runRate.toFixed(2)}</span>
+                <strong className="text-[var(--text-primary)]">{runRate.toFixed(2)}</strong>
               </div>
               {target !== null && (
                 <>
                   <div>
                     <span className="text-[var(--text-secondary)] mr-1">TGT</span>
-                    <span className="font-bold text-amber-400">{target}</span>
+                    <strong className="text-[var(--accent-amber)]">{target}</strong>
                   </div>
                   <div>
                     <span className="text-[var(--text-secondary)] mr-1">RRR</span>
-                    <span className="font-bold text-emerald-400">{(reqRate ?? 0).toFixed(2)}</span>
+                    <strong className="text-[var(--accent-turf)]">{(reqRate ?? 0).toFixed(2)}</strong>
                   </div>
                 </>
               )}
             </div>
           </div>
 
-          {/* Batters, bowler, and last 6 balls */}
-          <div className="mt-2 pt-2 border-t border-[var(--border-subtle)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              <span className="tabular-nums">
+          <div className="mt-2 pt-1.5 border-t border-[var(--border-subtle)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5 tabular-nums">
+              <span>
                 <span className="font-semibold">{strikerName}*</span>{' '}
-                <span className="text-[var(--text-secondary)]">
+                <span className="font-mono text-[var(--text-secondary)]">
                   {strikerStats ? `${strikerStats.runs}(${strikerStats.balls})` : '0(0)'}
                 </span>
               </span>
-              <span className="tabular-nums opacity-85">
+              <span className="opacity-85">
                 <span className="font-medium">{nonStrikerName}</span>{' '}
-                <span className="text-[var(--text-secondary)]">
+                <span className="font-mono text-[var(--text-secondary)]">
                   {nonStrikerStats ? `${nonStrikerStats.runs}(${nonStrikerStats.balls})` : '0(0)'}
                 </span>
               </span>
-              <span className="text-[var(--text-secondary)] tabular-nums">
-                Bowl: <span className="text-[var(--text-primary)] font-medium">{bowlerName}</span>{' '}
-                {bowlerStats ? `${bowlerStats.wickets}/${bowlerStats.runs} (${bowlerStats.overs})` : ''}
+              <span className="text-[var(--text-secondary)]">
+                Bowl <span className="text-[var(--text-primary)] font-medium">{bowlerName}</span>{' '}
+                <span className="font-mono">{bowlerStats ? `${bowlerStats.wickets}/${bowlerStats.runs} (${bowlerStats.overs})` : ''}</span>
               </span>
             </div>
 
@@ -210,13 +204,13 @@ export function ScoreboardHeader({ match, scorecard, lastUpdatedAt }: Scoreboard
               {lastSix.map((badge, idx) => (
                 <span
                   key={`${idx}-${badge}`}
-                  className={`inline-flex items-center justify-center min-w-[26px] h-6 px-1 rounded-md border text-[11px] font-bold font-mono tabular-nums ${ballBadgeClass(badge)}`}
+                  className={`inline-flex items-center justify-center min-w-[26px] h-6 px-1 rounded-sm border text-[11px] font-bold font-mono tabular-nums ${ballBadgeClass(badge)}`}
                 >
                   {badge}
                 </span>
               ))}
               {connectionState === 'offline' && lastUpdatedAt && (
-                <span className="ml-2 text-[10px] text-amber-400">
+                <span className="ml-2 text-[10px] text-[#D8A95A]">
                   Cached {lastUpdatedAt.toLocaleTimeString()}
                 </span>
               )}
