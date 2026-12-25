@@ -13,6 +13,54 @@ interface MatchesTabProps {
 
 type FilterKey = 'today' | 'live' | 'all' | 'upcoming' | 'result';
 
+function TeamLogo({ name, img }: { name: string; img?: string | null }) {
+  const [failed, setFailed] = useState(false);
+  const initials = name
+    .replace(/\b(Women|Men|Under-19|U19)\b/gi, '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() ?? '')
+    .join('') || 'TM';
+
+  if (img && !failed) {
+    return (
+      <img
+        src={img}
+        alt={name}
+        onError={() => setFailed(true)}
+        className="h-6 w-6 rounded-sm object-cover border border-[var(--border-subtle)] shrink-0"
+      />
+    );
+  }
+  return (
+    <span
+      aria-hidden="true"
+      className="h-6 w-6 rounded-sm bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[10px] font-mono font-bold text-[var(--text-primary)] inline-flex items-center justify-center shrink-0"
+    >
+      {initials}
+    </span>
+  );
+}
+
+function formatInningLabel(raw: string, teams: { name: string; shortName?: string | null }[]): string {
+  // CricketData.org sometimes returns "Team A,Team B Inning 1" or lowercase team names
+  const cleaned = raw.replace(/\s*Inning\s*\d+/i, '').trim();
+  const matched = teams.find((t) => cleaned.toLowerCase() === t.name.toLowerCase());
+  if (matched) return matched.shortName || matched.name;
+  if (cleaned.includes(',')) {
+    const parts = cleaned.split(',').map((p) => p.trim()).filter(Boolean);
+    const second = parts[parts.length - 1];
+    const matchSecond = teams.find((t) => second.toLowerCase() === t.name.toLowerCase());
+    return matchSecond ? (matchSecond.shortName || matchSecond.name) : second;
+  }
+  return cleaned
+    .split(/\s+/)
+    .map((w) => (w.length <= 3 ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1)))
+    .join(' ');
+}
+
 function stateLabel(m: RealMatch) {
   if (m.state === 'LIVE') {
     return (
@@ -211,7 +259,7 @@ export function MatchesTab({ demoMatch, onOpenDemo }: MatchesTabProps) {
                   <div className="flex flex-wrap gap-3">
                     {featured.teams.map((t, i) => (
                       <div key={`${t.name}-${i}`} className="flex items-center gap-2 font-semibold">
-                        {t.img && <img src={t.img} alt={t.name} className="h-6 w-6 rounded-sm object-cover border border-[var(--border-subtle)]" />}
+                        <TeamLogo name={t.name} img={t.img} />
                         <span>{t.name}</span>
                       </div>
                     ))}
@@ -374,7 +422,7 @@ export function MatchesTab({ demoMatch, onOpenDemo }: MatchesTabProps) {
                   {m.scores.length > 0 ? (
                     m.scores.map((s, idx) => (
                       <div key={idx} className="flex justify-between sm:justify-end gap-3">
-                        <span className="font-sans text-[var(--text-secondary)] truncate">{s.inning.replace(/\s*Inning\s*\d+/i, '')}</span>
+                        <span className="font-sans text-[var(--text-secondary)] truncate">{formatInningLabel(s.inning, m.teams)}</span>
                         <strong className="text-[var(--text-primary)] shrink-0">{s.runs}/{s.wickets} ({s.overs})</strong>
                       </div>
                     ))

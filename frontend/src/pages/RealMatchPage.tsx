@@ -39,14 +39,45 @@ import type { RealScore } from '../types/api';
 
 type RealTabId = 'updates' | 'scorecard' | 'chat' | 'ask' | 'stats' | 'predict';
 
-const REAL_TABS: { id: RealTabId; label: string; icon: typeof Radio }[] = [
-  { id: 'updates', label: 'Updates', icon: Radio },
-  { id: 'scorecard', label: 'Scorecard', icon: ClipboardList },
-  { id: 'chat', label: 'Chat', icon: MessageSquare },
-  { id: 'ask', label: 'Ask', icon: Sparkles },
-  { id: 'stats', label: 'Stats', icon: BarChart3 },
-  { id: 'predict', label: 'Predict', icon: Trophy },
+const REAL_TABS: { id: RealTabId; label: string; mobileLabel: string; icon: typeof Radio }[] = [
+  { id: 'updates', label: 'Updates', mobileLabel: 'Updates', icon: Radio },
+  { id: 'scorecard', label: 'Scorecard', mobileLabel: 'Card', icon: ClipboardList },
+  { id: 'chat', label: 'Chat', mobileLabel: 'Chat', icon: MessageSquare },
+  { id: 'ask', label: 'Ask', mobileLabel: 'Ask', icon: Sparkles },
+  { id: 'stats', label: 'Stats', mobileLabel: 'Stats', icon: BarChart3 },
+  { id: 'predict', label: 'Predict', mobileLabel: 'Predict', icon: Trophy },
 ];
+
+function RealTeamLogo({ name, img }: { name: string; img?: string | null }) {
+  const [failed, setFailed] = useState(false);
+  const initials = name
+    .replace(/\b(Women|Men|Under-19|U19)\b/gi, '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() ?? '')
+    .join('') || 'TM';
+
+  if (img && !failed) {
+    return (
+      <img
+        src={img}
+        alt={name}
+        onError={() => setFailed(true)}
+        className="h-5 w-5 rounded-sm object-cover border border-[var(--border-subtle)] shrink-0"
+      />
+    );
+  }
+  return (
+    <span
+      aria-hidden="true"
+      className="h-5 w-5 rounded-sm bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[9px] font-mono font-bold inline-flex items-center justify-center shrink-0"
+    >
+      {initials}
+    </span>
+  );
+}
 
 export function RealMatchPage() {
   const navigate = useNavigate();
@@ -231,29 +262,29 @@ export function RealMatchPage() {
       {/* Sticky full Real Match Broadcast Scoreboard Header */}
       <header className="sticky top-0 z-30 broadcast-bar">
         <div className="max-w-6xl mx-auto px-3 sm:px-5 pt-2.5 pb-3">
-          {/* Top nav strip */}
+          {/* Top nav strip — zero collision down to 320px */}
           <div className="flex items-center justify-between gap-2 mb-2.5">
-            <div className="flex items-center gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0 shrink">
               <Link
                 to="/"
                 aria-label="Back to matches"
-                className="min-h-[36px] px-2.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] inline-flex items-center gap-1.5 text-xs font-semibold hover:opacity-85 transition shrink-0"
+                className="min-h-[36px] px-2.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] inline-flex items-center gap-1.5 text-xs font-semibold hover:opacity-85 transition shrink-0 whitespace-nowrap"
               >
-                <ArrowLeft className="h-3.5 w-3.5" />
+                <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
                 <span className="hidden sm:inline">Matches</span>
               </Link>
-              <span className="h-4 w-[3px] rounded-sm bg-[#D94C3D] shrink-0" aria-hidden="true" />
-              <span className="px-1.5 py-0.5 rounded-sm bg-[var(--accent-turf-soft)] text-[var(--accent-turf)] border border-[var(--accent-turf)]/35 text-[10px] font-bold uppercase tracking-wider shrink-0">
+              <span className="hidden sm:block h-4 w-[3px] rounded-sm bg-[#D94C3D] shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline-block px-1.5 py-0.5 rounded-sm bg-[var(--accent-turf-soft)] text-[var(--accent-turf)] border border-[var(--accent-turf)]/35 text-[10px] font-bold uppercase tracking-wider shrink-0 whitespace-nowrap">
                 Verified Feed
               </span>
-              <span className={`px-1.5 py-0.5 rounded-sm text-[10px] font-bold uppercase tracking-wider border inline-flex items-center gap-1 shrink-0 ${statusBadgeClass}`}>
+              <span className={`hidden min-[460px]:inline-flex px-1.5 py-0.5 rounded-sm text-[10px] font-bold uppercase tracking-wider border items-center gap-1 shrink-0 whitespace-nowrap ${statusBadgeClass}`}>
                 {freshness === 'LIVE' && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
                 {freshness === 'LIVE' ? 'Live' : freshness}
               </span>
-              <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-mono tabular-nums text-[var(--text-secondary)]">
+              <span className="hidden md:inline-flex items-center gap-1 text-[11px] font-mono tabular-nums text-[var(--text-secondary)] shrink-0">
                 <Users className="h-3.5 w-3.5" /> {presenceCount}
               </span>
-              <span className="hidden md:inline text-[11px] font-mono text-[var(--text-secondary)]">
+              <span className="hidden md:inline text-[11px] font-mono text-[var(--text-secondary)] shrink-0">
                 WS: <strong className={connectionState === 'live' ? 'text-[var(--accent-turf)]' : 'text-[var(--accent-amber)]'}>{connectionState}</strong>
               </span>
             </div>
@@ -264,7 +295,7 @@ export function RealMatchPage() {
                 onClick={() => void toggleFollow()}
                 aria-label={isFollowing ? 'Unfollow match' : 'Follow match'}
                 title={isFollowing ? 'Following match' : 'Follow match'}
-                className={`min-h-[36px] min-w-[36px] rounded-md inline-flex items-center justify-center border transition ${
+                className={`min-h-[36px] min-w-[36px] rounded-md inline-flex items-center justify-center border transition shrink-0 ${
                   isFollowing
                     ? 'border-[#D8A95A]/60 bg-[#D8A95A]/15 text-[var(--accent-amber)]'
                     : 'border-[var(--border-subtle)] hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
@@ -279,7 +310,7 @@ export function RealMatchPage() {
                   void snapshotsQuery.refetch();
                 }}
                 aria-label="Refresh match data"
-                className="min-h-[36px] min-w-[36px] rounded-md inline-flex items-center justify-center border border-[var(--border-subtle)] hover:bg-[var(--bg-elevated)] transition"
+                className="min-h-[36px] min-w-[36px] rounded-md inline-flex items-center justify-center border border-[var(--border-subtle)] hover:bg-[var(--bg-elevated)] transition shrink-0"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${detailQuery.isFetching ? 'animate-spin' : ''}`} />
               </button>
@@ -287,7 +318,7 @@ export function RealMatchPage() {
                 type="button"
                 onClick={toggleTheme}
                 aria-label="Toggle theme"
-                className="min-h-[36px] min-w-[36px] rounded-md inline-flex items-center justify-center border border-[var(--border-subtle)] hover:bg-[var(--bg-elevated)] transition"
+                className="min-h-[36px] min-w-[36px] rounded-md inline-flex items-center justify-center border border-[var(--border-subtle)] hover:bg-[var(--bg-elevated)] transition shrink-0"
               >
                 {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
               </button>
@@ -297,13 +328,24 @@ export function RealMatchPage() {
                 <button
                   type="button"
                   onClick={() => openAuthModal('Sign in to chat and ask questions about this match.')}
-                  className="min-h-[36px] px-3 rounded-md inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider bg-[var(--text-primary)] text-[var(--bg-stadium)] hover:opacity-90 transition"
+                  className="min-h-[36px] px-2.5 sm:px-3 rounded-md inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-bold uppercase tracking-wider bg-[var(--text-primary)] text-[var(--bg-stadium)] hover:opacity-90 transition whitespace-nowrap shrink-0"
                 >
-                  <LogIn className="h-3.5 w-3.5" />
+                  <LogIn className="h-3.5 w-3.5 shrink-0" />
                   <span>Sign in</span>
                 </button>
               )}
             </div>
+          </div>
+
+          {/* Mobile-only compact status line so badges never collide with nav buttons */}
+          <div className="flex min-[460px]:hidden items-center gap-1.5 mb-2">
+            <span className="px-1.5 py-0.5 rounded-sm bg-[var(--accent-turf-soft)] text-[var(--accent-turf)] border border-[var(--accent-turf)]/35 text-[9px] font-bold uppercase tracking-wider whitespace-nowrap">
+              Verified Feed
+            </span>
+            <span className={`px-1.5 py-0.5 rounded-sm text-[9px] font-bold uppercase tracking-wider border inline-flex items-center gap-1 whitespace-nowrap ${statusBadgeClass}`}>
+              {freshness === 'LIVE' && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
+              {freshness === 'LIVE' ? 'Live' : freshness}
+            </span>
           </div>
 
           {/* Main Broadcast Scoreboard Band */}
@@ -334,7 +376,7 @@ export function RealMatchPage() {
                   <div className="flex items-center gap-2.5">
                     {d.teams.map((t, i) => (
                       <span key={`${t.name}-${i}`} className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide">
-                        {t.img && <img src={t.img} alt={t.name} className="h-5 w-5 rounded-sm object-cover border border-[var(--border-subtle)]" />}
+                        <RealTeamLogo name={t.name} img={t.img} />
                         <span className="hidden sm:inline">{t.shortName || t.name}</span>
                       </span>
                     ))}
@@ -346,12 +388,12 @@ export function RealMatchPage() {
                   <div className="space-y-0.5">
                     {effectiveScores.length > 0 ? (
                       effectiveScores.map((s, idx) => (
-                        <div key={idx} className="flex items-baseline gap-2.5 text-sm sm:text-base font-mono tabular-nums">
-                          <span className="font-sans text-xs text-[var(--text-secondary)] min-w-[120px] truncate">{s.inning}</span>
-                          <strong className="text-2xl sm:text-3xl font-extrabold font-[var(--font-display)] tracking-tight leading-none">{s.runs}/{s.wickets}</strong>
-                          <span className="text-xs text-[var(--text-secondary)]">({s.overs} ov)</span>
+                        <div key={idx} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-sm sm:text-base font-mono tabular-nums">
+                          <span className="font-sans text-xs text-[var(--text-secondary)] truncate max-w-[160px] sm:max-w-none">{s.inning}</span>
+                          <strong className="text-2xl sm:text-3xl font-extrabold font-[var(--font-display)] tracking-tight leading-none whitespace-nowrap">{s.runs}/{s.wickets}</strong>
+                          <span className="text-xs text-[var(--text-secondary)] whitespace-nowrap">({s.overs} ov)</span>
                           {s.runRate !== null && (
-                            <span className="text-[11px] text-[var(--text-secondary)]">RR {s.runRate.toFixed(2)}</span>
+                            <span className="text-[11px] text-[var(--text-secondary)] whitespace-nowrap">RR {s.runRate.toFixed(2)}</span>
                           )}
                         </div>
                       ))
@@ -574,7 +616,7 @@ export function RealMatchPage() {
                                 <td className="py-2.5 px-2 text-right font-mono tabular-nums">{bw.overs}</td>
                                 <td className="py-2.5 px-2 text-right font-mono tabular-nums text-[var(--text-secondary)]">{bw.maidens}</td>
                                 <td className="py-2.5 px-2 text-right font-mono tabular-nums">{bw.runs}</td>
-                                <td className="py-2.5 px-2 text-right font-mono font-bold tabular-nums text-[var(--accent-wicket)]">{bw.wickets}</td>
+                                <td className={`py-2.5 px-2 text-right font-mono font-bold tabular-nums ${bw.wickets > 0 ? 'text-[var(--accent-wicket)]' : 'text-[var(--text-secondary)]'}`}>{bw.wickets}</td>
                                 <td className="py-2.5 px-2 text-right font-mono tabular-nums text-[var(--text-secondary)]">{bw.wides}</td>
                                 <td className="py-2.5 px-2 text-right font-mono tabular-nums text-[var(--text-secondary)]">{bw.noBalls}</td>
                                 <td className="py-2.5 px-4 text-right font-mono tabular-nums text-[var(--text-secondary)]">{bw.economy.toFixed(2)}</td>
@@ -773,12 +815,12 @@ export function RealMatchPage() {
                 type="button"
                 aria-selected={selected}
                 onClick={() => selectTab(t.id)}
-                className={`min-h-[54px] flex-1 min-w-[60px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold uppercase tracking-wider border-t-2 transition ${
+                className={`min-h-[54px] flex-1 min-w-[66px] px-1.5 flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold uppercase tracking-wide whitespace-nowrap border-t-2 transition ${
                   selected ? 'border-[#D94C3D] text-[var(--text-primary)]' : 'border-transparent text-[var(--text-secondary)]'
                 }`}
               >
-                <Icon className="h-4 w-4" aria-hidden="true" />
-                <span>{t.label}</span>
+                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{t.mobileLabel}</span>
               </button>
             );
           })}

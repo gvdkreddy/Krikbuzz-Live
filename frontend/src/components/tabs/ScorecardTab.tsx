@@ -80,9 +80,12 @@ export function ScorecardTab({ scorecard, isLoading, isError, onRetry }: Scoreca
 
       {/* Batting Table */}
       <section className="surface-card rounded-lg overflow-hidden">
-        <h3 className="px-4 py-2.5 text-sm font-extrabold font-[var(--font-display)] uppercase tracking-wider border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]">
-          Batting — {inn.battingTeamName}
-        </h3>
+        <div className="px-4 py-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] flex items-baseline justify-between gap-2">
+          <h3 className="text-sm font-extrabold font-[var(--font-display)] uppercase tracking-wider">
+            Batting — {inn.battingTeamName}
+          </h3>
+          <span className="text-[10px] font-mono text-[var(--text-secondary)]">* not out</span>
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full text-xs sm:text-sm">
             <thead className="text-[var(--text-secondary)] text-[11px] uppercase tracking-wider border-b border-[var(--border-subtle)]">
@@ -151,7 +154,7 @@ export function ScorecardTab({ scorecard, isLoading, isError, onRetry }: Scoreca
                   <td className="py-2.5 px-2 text-right font-mono tabular-nums">{bw.overs}</td>
                   <td className="py-2.5 px-2 text-right tabular-nums text-[var(--text-secondary)]">{bw.maidens}</td>
                   <td className="py-2.5 px-2 text-right tabular-nums">{bw.runs}</td>
-                  <td className="py-2.5 px-2 text-right font-bold tabular-nums text-[#D94C3D]">{bw.wickets}</td>
+                  <td className={`py-2.5 px-2 text-right font-mono font-bold tabular-nums ${bw.wickets > 0 ? 'text-[var(--accent-wicket)]' : 'text-[var(--text-secondary)]'}`}>{bw.wickets}</td>
                   <td className="py-2.5 px-4 text-right font-mono tabular-nums text-[var(--text-secondary)]">{bw.economy.toFixed(2)}</td>
                 </tr>
               ))}

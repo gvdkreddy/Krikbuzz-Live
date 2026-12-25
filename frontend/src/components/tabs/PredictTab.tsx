@@ -198,27 +198,39 @@ export function PredictTab({ matchId }: { matchId: string }) {
         </div>
 
         {lb?.leaderboard && lb.leaderboard.length > 0 ? (
-          <ol className="divide-y divide-[var(--border-subtle)]">
-            {lb.leaderboard.map((row) => (
-              <li
-                key={row.userId}
-                className={`px-4 py-2.5 flex items-center justify-between text-sm ${
-                  user?.id === row.userId ? 'bg-[var(--accent-turf-soft)]' : ''
-                }`}
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className={`w-7 text-center font-mono font-bold text-xs tabular-nums ${row.rank <= 3 ? 'text-[var(--accent-amber)]' : 'text-[var(--text-secondary)]'}`}>
-                    #{row.rank}
-                  </span>
-                  <span className="font-semibold truncate">{row.name}</span>
-                </div>
-                <div className="flex items-center gap-3 tabular-nums text-xs">
-                  <span className="text-[var(--text-secondary)] font-mono">{row.exactHits} exact</span>
-                  <span className="font-bold font-mono text-[var(--accent-turf)] text-sm">{row.points} pts</span>
-                </div>
-              </li>
-            ))}
-          </ol>
+          <>
+            <div className="px-4 py-2 flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-[var(--text-secondary)] border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/40">
+              <div className="flex items-center gap-3">
+                <span className="w-7 text-center">Pos</span>
+                <span>Fan</span>
+              </div>
+              <div className="flex items-center gap-5">
+                <span>Exact</span>
+                <span className="w-14 text-right">Pts</span>
+              </div>
+            </div>
+            <ol className="divide-y divide-[var(--border-subtle)]">
+              {lb.leaderboard.map((row) => (
+                <li
+                  key={row.userId}
+                  className={`px-4 py-2.5 flex items-center justify-between text-sm ${
+                    user?.id === row.userId ? 'bg-[var(--accent-turf-soft)]' : ''
+                  }`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className={`w-7 text-center font-mono font-bold text-xs tabular-nums ${row.rank <= 3 ? 'text-[var(--accent-amber)]' : 'text-[var(--text-secondary)]'}`}>
+                      #{row.rank}
+                    </span>
+                    <span className="font-semibold truncate">{row.name}</span>
+                  </div>
+                  <div className="flex items-center gap-5 tabular-nums text-xs">
+                    <span className="text-[var(--text-secondary)] font-mono">{row.exactHits}</span>
+                    <span className="font-bold font-mono text-[var(--accent-turf)] text-sm w-14 text-right">{row.points} pts</span>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </>
         ) : (
           <div className="p-6 text-center text-sm text-[var(--text-secondary)]">
             No scored predictions yet. Be the first on the board!

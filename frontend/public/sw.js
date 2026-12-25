@@ -1,4 +1,4 @@
-const CACHE_NAME = 'krikbuzz-live-v10';
+const CACHE_NAME = 'krikbuzz-live-v12';
 const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -37,17 +37,26 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Never intercept or fallback cross-origin requests (e.g. Google Fonts, team logos)
+  if (url.origin !== self.location.origin) {
+    return;
+  }
+
   // Network-first for HTML & app bundles so updates appear immediately on refresh;
-  // falls back to cache when offline.
+  // falls back to cache when offline (only returning index.html for navigation requests).
   event.respondWith(
     fetch(req)
       .then((res) => {
-        if (res.ok && url.origin === self.location.origin) {
+        if (res.ok) {
           const clone = res.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
         }
         return res;
       })
-      .catch(() => caches.match(req).then((cached) => cached || caches.match('/index.html')))
+      .catch(() =>
+        caches.match(req).then((cached) =>
+          cached || (req.mode === 'navigate' ? caches.match('/index.html') : Response.error())
+        )
+      )
   );
 });

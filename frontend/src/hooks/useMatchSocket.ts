@@ -21,6 +21,8 @@ export function useMatchSocket(matchId: string) {
   useEffect(() => {
     closedIntentionallyRef.current = false;
     const store = useMatchStore.getState();
+    const replayBatch: BallMessage[] = [];
+    let replayFlushTimer: number | null = null;
 
     const clearTimer = () => {
       if (reconnectTimerRef.current !== null) {
@@ -99,7 +101,27 @@ export function useMatchSocket(matchId: string) {
             if (prevSeq > 0 && ball.seq > prevSeq + 1) {
               void backfillGap(prevSeq);
             }
-            s.ingestBall(ball);
+            const ballAgeMs = Date.now() - Date.parse(ball.createdAt);
+            const isHistoricalReplay = Number.isFinite(ballAgeMs) && ballAgeMs > 5000;
+            if (isHistoricalReplay) {
+              // Batch historical replay balls so Zustand doesn't thrash thousands of re-renders on connect
+              replayBatch.push(ball);
+              if (replayFlushTimer === null) {
+                replayFlushTimer = window.setTimeout(() => {
+                  replayFlushTimer = null;
+                  if (replayBatch.length > 0) {
+                    const batch = replayBatch.splice(0, replayBatch.length);
+                    useMatchStore.getState().ingestBalls(batch);
+                  }
+                }, 80);
+              }
+            } else {
+              if (replayBatch.length > 0) {
+                const batch = replayBatch.splice(0, replayBatch.length);
+                s.ingestBalls(batch);
+              }
+              useMatchStore.getState().ingestBall(ball);
+            }
           } else if (data.type === 'commentary') {
             const lang = data.lang === 'hi' || data.lang === 'te' ? data.lang : 'en';
             s.setCommentary(Number(data.seq), lang, String(data.line));
@@ -170,6 +192,11 @@ export function useMatchSocket(matchId: string) {
     return () => {
       closedIntentionallyRef.current = true;
       clearTimer();
+      if (replayFlushTimer !== null) {
+        window.clearTimeout(replayFlushTimer);
+        replayFlushTimer = null;
+      }
+      replayBatch.length = 0;
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
       document.removeEventListener('visibilitychange', handleVisibility);

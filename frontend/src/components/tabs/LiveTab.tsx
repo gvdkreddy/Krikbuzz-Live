@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import { Sparkles, ChevronDown } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useMatchStore, type CommentaryLang } from '../../store/matchStore';
-import { RealMatchesStrip } from '../RealMatchesStrip';
 import type { BallMessage } from '../../types/api';
 
 const REACTIONS = ['🔥', '👏', '🏏', '😱', '💯', '🎉'];
@@ -79,18 +78,25 @@ export function LiveTab({ matchId, loading }: LiveTabProps) {
 
   return (
     <div className="space-y-4">
-      <RealMatchesStrip />
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs">
+        <span className="inline-flex items-center gap-2 text-[var(--text-secondary)]">
+          <span className="px-1.5 py-0.5 rounded-sm bg-[#D8A95A] text-[#101820] text-[9px] font-black uppercase tracking-wider shrink-0">
+            Simulated
+          </span>
+          <span>Isolated demo match feed — not an official real-world fixture.</span>
+        </span>
+      </div>
 
       {/* Reactions + commentary language bar */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 overflow-x-auto hide-scrollbar py-0.5">
+        <div className="inline-flex items-center gap-0.5 rounded-md p-0.5 surface-card overflow-x-auto hide-scrollbar">
           {REACTIONS.map((emoji) => (
             <button
               key={emoji}
               type="button"
               onClick={() => void sendReaction(emoji)}
               aria-label={`React with ${emoji}`}
-              className="min-h-[40px] min-w-[40px] rounded-md surface-card hover:bg-[var(--bg-elevated)] transition text-base inline-flex items-center justify-center"
+              className="min-h-[34px] min-w-[34px] rounded-sm hover:bg-[var(--bg-elevated)] transition text-sm inline-flex items-center justify-center"
             >
               {emoji}
             </button>

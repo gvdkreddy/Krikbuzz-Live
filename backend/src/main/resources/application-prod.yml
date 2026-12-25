@@ -1,9 +1,19 @@
 # Strict production profile — fails fast if required secrets are missing.
+# Also tuned for 512 MB free-tier containers (Render).
+server:
+  tomcat:
+    threads:
+      max: ${TOMCAT_MAX_THREADS:24}
+      min-spare: ${TOMCAT_MIN_SPARE_THREADS:4}
+
 spring:
   datasource:
     url: ${DB_URL}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX:5}
+      minimum-idle: ${DB_POOL_MIN:1}
 
 app:
   allowed-origins: ${APP_ALLOWED_ORIGINS:}

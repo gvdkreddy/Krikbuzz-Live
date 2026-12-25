@@ -120,8 +120,8 @@ export function ChatTab({ matchId }: { matchId: string }) {
           className="flex-1 overflow-y-auto px-4 py-3 space-y-2"
         >
         {chatQuery.isLoading && chatMessages.length === 0 ? (
-          <div className="space-y-2 animate-pulse">
-            {[1, 2, 3].map((i) => <div key={i} className="h-9 rounded-md bg-[var(--bg-elevated)]" />)}
+          <div className="space-y-2 animate-pulse" aria-busy="true">
+            {[1, 2, 3].map((i) => <div key={i} className="h-9 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-subtle)]" />)}
           </div>
         ) : chatMessages.length === 0 ? (
           <p className="text-sm text-[var(--text-secondary)] text-center py-8">
@@ -129,11 +129,26 @@ export function ChatTab({ matchId }: { matchId: string }) {
           </p>
         ) : (
           chatMessages.map((m) => (
-            <div key={m.id} className="flex items-start justify-between gap-2 text-sm py-1 border-b border-[var(--border-subtle)] last:border-0 group">
-              <div className="min-w-0 leading-snug">
-                <span className="font-bold text-[var(--accent-turf)] mr-2 text-xs uppercase tracking-wide">{m.userName}</span>
-                {/* Plain text rendering only — React auto-escapes HTML */}
-                <span className="break-words">{m.text}</span>
+            <div key={m.id} className="flex items-start justify-between gap-2 text-sm py-1.5 border-b border-[var(--border-subtle)] last:border-0 group">
+              <div className="min-w-0 flex items-start gap-2.5">
+                <span
+                  aria-hidden="true"
+                  className="h-6 w-6 rounded-sm bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[10px] font-mono font-bold text-[var(--accent-turf)] inline-flex items-center justify-center shrink-0 mt-0.5"
+                >
+                  {(m.userName || 'F').slice(0, 2).toUpperCase()}
+                </span>
+                <div className="min-w-0 leading-snug">
+                  <div className="flex items-baseline gap-2">
+                    <span className="font-bold text-[var(--accent-turf)] text-xs uppercase tracking-wide">{m.userName}</span>
+                    {m.createdAt && (
+                      <span className="text-[10px] font-mono text-[var(--text-secondary)]">
+                        {new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    )}
+                  </div>
+                  {/* Plain text rendering only — React auto-escapes HTML */}
+                  <div className="break-words text-sm mt-0.5">{m.text}</div>
+                </div>
               </div>
               {user?.role === 'ADMIN' && (
                 <div className="flex items-center gap-1 shrink-0 opacity-70 group-hover:opacity-100">

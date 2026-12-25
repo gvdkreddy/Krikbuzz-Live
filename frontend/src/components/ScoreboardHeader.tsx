@@ -8,6 +8,7 @@ interface ScoreboardProps {
   match: MatchSummary | undefined;
   scorecard: MatchScorecard | undefined;
   lastUpdatedAt: Date | null;
+  showDemoScoreboard?: boolean;
 }
 
 function ballBadgeClass(badge: string): string {
@@ -19,7 +20,7 @@ function ballBadgeClass(badge: string): string {
   return 'bg-[var(--bg-elevated)] text-[var(--text-primary)] border-[var(--border-subtle)]';
 }
 
-export function ScoreboardHeader({ match, scorecard, lastUpdatedAt }: ScoreboardProps) {
+export function ScoreboardHeader({ match, scorecard, lastUpdatedAt, showDemoScoreboard = true }: ScoreboardProps) {
   const {
     connectionState,
     latencyMs,
@@ -74,32 +75,36 @@ export function ScoreboardHeader({ match, scorecard, lastUpdatedAt }: Scoreboard
   return (
     <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-stadium)]">
       <div className="max-w-6xl mx-auto px-3 sm:px-4 pt-2 pb-2">
-        {/* Top broadcast masthead */}
-        <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border-subtle)]">
-          <div className="flex items-center gap-3 min-w-0">
-            <Link to="/" className="font-extrabold text-xl tracking-tight font-[var(--font-display)] uppercase flex items-center gap-2 shrink-0 leading-none">
-              <span className="inline-block h-4 w-1.5 bg-[#D94C3D] rounded-[1px]" aria-hidden="true" />
+        {/* Top broadcast masthead — zero collision down to 320px */}
+        <div className={`flex items-center justify-between gap-2 ${showDemoScoreboard ? 'pb-2 border-b border-[var(--border-subtle)]' : ''}`}>
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0 shrink">
+            <Link to="/" className="font-extrabold text-base sm:text-xl tracking-tight font-[var(--font-display)] uppercase flex items-center gap-1.5 sm:gap-2 shrink-0 leading-none whitespace-nowrap">
+              <span className="inline-block h-4 w-1.5 bg-[#D94C3D] rounded-[1px] shrink-0" aria-hidden="true" />
               <span>Krikbuzz<span className="text-[var(--accent-turf)] ml-1 font-bold">Live</span></span>
             </Link>
-            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-sm text-[10px] font-bold uppercase tracking-wider border ${connColor}`}>
-              <Radio className="h-2.5 w-2.5" aria-hidden="true" />
-              {connLabel}
-              {latencyMs !== null && connectionState === 'live' && (
-                <span className="font-mono tabular-nums opacity-90 ml-0.5">{latencyMs}ms</span>
-              )}
-            </span>
-            <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-[var(--text-secondary)] font-mono">
-              <Users className="h-3 w-3" aria-hidden="true" />
-              <span className="tabular-nums">{presenceCount}</span>
-            </span>
+            {showDemoScoreboard && (
+              <span className={`hidden min-[380px]:inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded-sm text-[10px] font-bold uppercase tracking-wider border shrink-0 whitespace-nowrap ${connColor}`}>
+                <Radio className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                <span>{connLabel}</span>
+                {latencyMs !== null && connectionState === 'live' && (
+                  <span className="hidden sm:inline font-mono tabular-nums opacity-90 ml-0.5">{latencyMs}ms</span>
+                )}
+              </span>
+            )}
+            {showDemoScoreboard && (
+              <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-[var(--text-secondary)] font-mono shrink-0">
+                <Users className="h-3 w-3" aria-hidden="true" />
+                <span className="tabular-nums">{presenceCount}</span>
+              </span>
+            )}
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={toggleTheme}
               aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
-              className="min-h-[36px] min-w-[36px] rounded-md inline-flex items-center justify-center border border-[var(--border-subtle)] hover:bg-[var(--bg-elevated)] transition"
+              className="min-h-[36px] min-w-[36px] rounded-md inline-flex items-center justify-center border border-[var(--border-subtle)] hover:bg-[var(--bg-elevated)] transition shrink-0"
             >
               {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
@@ -109,16 +114,17 @@ export function ScoreboardHeader({ match, scorecard, lastUpdatedAt }: Scoreboard
               <button
                 type="button"
                 onClick={() => openAuthModal('Sign in to predict overs, chat live, and ask the match.')}
-                className="min-h-[36px] px-3 rounded-md inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider bg-[var(--text-primary)] text-[var(--bg-stadium)] hover:opacity-90 transition"
+                className="min-h-[36px] px-2.5 sm:px-3 rounded-md inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-bold uppercase tracking-wider bg-[var(--text-primary)] text-[var(--bg-stadium)] hover:opacity-90 transition whitespace-nowrap shrink-0"
               >
-                <LogIn className="h-3.5 w-3.5" />
+                <LogIn className="h-3.5 w-3.5 shrink-0" />
                 <span>Sign in</span>
               </button>
             )}
           </div>
         </div>
 
-        {/* Compact broadcast scoreboard strip */}
+        {/* Compact broadcast scoreboard strip — shown only inside the DEMO Match Centre */}
+        {showDemoScoreboard && (
         <div className="pt-2.5 pb-1 relative">
           {flashEvent && (
             <div
@@ -217,6 +223,7 @@ export function ScoreboardHeader({ match, scorecard, lastUpdatedAt }: Scoreboard
             </div>
           </div>
         </div>
+        )}
       </div>
     </header>
   );

@@ -6,11 +6,13 @@ import {
   Bar,
   AreaChart,
   Area,
+  Legend,
   ReferenceLine,
   XAxis,
   YAxis,
   CartesianGrid,
   Tooltip,
+  Cell,
 } from 'recharts';
 import { useMatchStore } from '../../store/matchStore';
 import type { MatchScorecard } from '../../types/api';
@@ -86,22 +88,33 @@ export function StatsTab({ scorecard }: { scorecard: MatchScorecard | undefined 
     };
   });
 
-  const manhattanData = active.overSummaries.map((o) => ({
-    over: String(o.overNo),
-    runs: o.runs,
-    wickets: o.wickets,
-  }));
+  const manhattanData = active.overSummaries.map((o) => {
+    const legalInOver = (o.badges ?? []).filter((b) => !b.startsWith('Wd') && !b.startsWith('Nb')).length;
+    return {
+      over: `O${o.overNo}`,
+      runs: o.runs,
+      wickets: o.wickets,
+      legalBalls: legalInOver || 6,
+    };
+  });
 
-  // Transparent heuristic momentum index per over: (runs - 8.0 par) - (6 * wickets)
-  const momentumData = active.overSummaries.map((o) => ({
-    over: `O${o.overNo}`,
-    momentum: Number((o.runs - 8.0 - o.wickets * 6.0).toFixed(1)),
-  }));
+  // Par-adjusted heuristic momentum index per over so incomplete current overs don't falsely dip below par
+  const momentumData = active.overSummaries.map((o) => {
+    const legal = (o.badges ?? []).filter((b) => !b.startsWith('Wd') && !b.startsWith('Nb')).length;
+    const expectedRuns = legal > 0 && legal < 6 ? 8.0 * (legal / 6) : 8.0;
+    return {
+      over: `O${o.overNo}${legal > 0 && legal < 6 ? '*' : ''}`,
+      momentum: Number((o.runs - expectedRuns - o.wickets * 6.0).toFixed(1)),
+    };
+  });
 
   const winPct = estimateWinProb(active.innings, active.runs, active.wickets, active.legalBalls, active.target);
 
-  // Wagon wheel lines from stored shotZone values
-  const wagonShots = balls.filter((b) => b.innings === active.innings && b.shotZone && b.runsBat > 0).slice(-60);
+  // Filter wagon wheel strictly to the current gameNo + innings so counts match plotted lines
+  const currentGameNo = balls.reduce((max, b) => Math.max(max, b.gameNo), 0);
+  const wagonShots = balls
+    .filter((b) => b.gameNo === currentGameNo && b.innings === active.innings && b.shotZone && b.runsBat > 0)
+    .slice(-60);
 
   const tooltipStyle = {
     background: palette.tooltipBg,
@@ -142,6 +155,7 @@ export function StatsTab({ scorecard }: { scorecard: MatchScorecard | undefined 
               <XAxis dataKey="over" tick={{ fontSize: 11, fill: palette.steel }} />
               <YAxis tick={{ fontSize: 11, fill: palette.steel }} />
               <Tooltip contentStyle={tooltipStyle} />
+              <Legend wrapperStyle={{ fontSize: 11, color: palette.steel }} />
               <Line type="monotone" dataKey={inn1.battingTeamName} stroke={palette.primary} strokeWidth={2.5} dot={false} />
               {inn2 && (
                 <Line type="monotone" dataKey={inn2.battingTeamName} stroke={palette.amber} strokeWidth={2.5} dot={false} />
@@ -153,7 +167,12 @@ export function StatsTab({ scorecard }: { scorecard: MatchScorecard | undefined 
 
       {/* Manhattan chart */}
       <section className="surface-card rounded-lg p-4">
-        <h3 className="font-[var(--font-display)] text-base font-bold uppercase tracking-wide mb-3">Manhattan — Runs per Over ({active.battingTeamName})</h3>
+        <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
+          <h3 className="font-[var(--font-display)] text-base font-bold uppercase tracking-wide">Manhattan — Runs per Over ({active.battingTeamName})</h3>
+          <span className="text-[10px] font-mono text-[var(--text-secondary)] inline-flex items-center gap-1.5">
+            <span className="inline-block h-2 w-2 rounded-sm bg-[#D94C3D]" /> Wicket over
+          </span>
+        </div>
         <div className="h-52 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={manhattanData}>
@@ -161,7 +180,11 @@ export function StatsTab({ scorecard }: { scorecard: MatchScorecard | undefined 
               <XAxis dataKey="over" tick={{ fontSize: 11, fill: palette.steel }} />
               <YAxis tick={{ fontSize: 11, fill: palette.steel }} />
               <Tooltip contentStyle={tooltipStyle} />
-              <Bar dataKey="runs" fill={palette.primary} radius={[3, 3, 0, 0]} />
+              <Bar dataKey="runs" maxBarSize={36} radius={[3, 3, 0, 0]}>
+                {manhattanData.map((entry, idx) => (
+                  <Cell key={`m-${idx}`} fill={entry.wickets > 0 ? '#D94C3D' : palette.primary} />
+                ))}
+              </Bar>
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -173,7 +196,7 @@ export function StatsTab({ scorecard }: { scorecard: MatchScorecard | undefined 
           <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
             <h3 className="font-[var(--font-display)] text-base font-bold uppercase tracking-wide">Match Momentum Index ({active.battingTeamName})</h3>
             <span className="text-[10px] font-mono text-[var(--text-secondary)]">
-              Heuristic ((runs − 8) − 6×wkts) — estimate only
+              Par-adjusted heuristic (* over in progress) — estimate only
             </span>
           </div>
           <div className="h-48 w-full">
@@ -221,7 +244,14 @@ export function StatsTab({ scorecard }: { scorecard: MatchScorecard | undefined 
         </section>
 
         <section className="surface-card rounded-lg p-4 flex flex-col items-center">
-          <h3 className="font-[var(--font-display)] text-base font-bold uppercase tracking-wide self-start mb-2">Wagon Wheel ({wagonShots.length} shots)</h3>
+          <div className="self-start flex items-center justify-between w-full gap-2 mb-2">
+            <h3 className="font-[var(--font-display)] text-base font-bold uppercase tracking-wide">
+              Wagon Wheel ({wagonShots.length} shots)
+            </h3>
+            <span className="px-1.5 py-0.5 rounded-sm bg-[#D8A95A] text-[#101820] text-[9px] font-black uppercase tracking-wider">
+              Simulated
+            </span>
+          </div>
           <svg viewBox="0 0 220 220" className="w-48 h-48" role="img" aria-label="Shot zone wagon wheel">
             <circle cx="110" cy="110" r="98" fill={palette.primaryFill} stroke={palette.primary} strokeOpacity="0.55" strokeWidth="1.5" />
             <circle cx="110" cy="110" r="56" fill="none" stroke={palette.steel} strokeOpacity="0.35" strokeDasharray="4 4" />

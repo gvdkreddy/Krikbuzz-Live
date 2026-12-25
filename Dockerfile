@@ -27,5 +27,6 @@ USER krikbuzz
 EXPOSE 8080
 HEALTHCHECK --interval=15s --timeout=3s --start-period=30s --retries=3 \
   CMD wget -qO- http://localhost:${PORT:-8080}/api/health | grep -q '"status":"ok"' || exit 1
-ENV JAVA_OPTS="-XX:+UseG1GC -XX:MaxRAMPercentage=75.0"
+ENV MALLOC_ARENA_MAX=2
+ENV JAVA_OPTS="-XX:+UseSerialGC -Xms64m -Xmx220m -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=32m -Xss256k -XX:+TieredCompilation -XX:TieredStopAtLevel=1 -XX:+ExitOnOutOfMemoryError"
 ENTRYPOINT ["/app/docker-entrypoint.sh"]
