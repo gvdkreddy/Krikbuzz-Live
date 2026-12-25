@@ -4,6 +4,7 @@ import type {
   AuthResponse,
   BallMessage,
   ChatMessageView,
+  FollowedMatchView,
   InningsSummaryView,
   LeaderboardResponse,
   LiveCricketResponse,
@@ -181,4 +182,14 @@ export const api = {
     }),
   getPublicProfile: (username: string) =>
     request<PublicProfileView>(`/api/users/${encodeURIComponent(username)}/profile`),
+  getMyPredictionHistory: () => request<PredictionView[]>('/api/users/me/predictions'),
+  getMyFollows: () => request<FollowedMatchView[]>('/api/users/me/follows'),
+  followMatch: (matchId: string) =>
+    request<{ matchId: string; following: boolean }>(`/api/matches/${encodeURIComponent(matchId)}/follow`, {
+      method: 'POST',
+    }),
+  unfollowMatch: (matchId: string) =>
+    request<{ matchId: string; following: boolean }>(`/api/matches/${encodeURIComponent(matchId)}/follow`, {
+      method: 'DELETE',
+    }),
 };

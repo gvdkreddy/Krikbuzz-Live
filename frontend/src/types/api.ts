@@ -433,6 +433,21 @@ export interface AdminProvidersResponse {
 
 export type AvatarPreset = 'initials' | 'pitch' | 'floodlight' | 'blaze' | 'royal' | 'ember' | 'midnight';
 
+export interface AchievementView {
+  id: string;
+  title: string;
+  description: string;
+  unlocked: boolean;
+}
+
+export interface FollowedMatchView {
+  matchId: string;
+  title: string;
+  source: string;
+  status: string;
+  followedAt: string;
+}
+
 export interface ProfileStatsView {
   totalPredictions: number;
   scoredPredictions: number;
@@ -441,7 +456,11 @@ export interface ProfileStatsView {
   totalPoints: number;
   accuracyPercent: number | null;
   chatMessagesSent: number;
+  matchesFollowed: number;
+  currentStreak: number;
+  bestStreak: number;
   leaderboardRank: number | null;
+  achievements: AchievementView[];
 }
 
 export interface PrivateProfileView {

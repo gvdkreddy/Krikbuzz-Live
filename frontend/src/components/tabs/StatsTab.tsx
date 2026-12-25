@@ -4,6 +4,9 @@ import {
   Line,
   BarChart,
   Bar,
+  AreaChart,
+  Area,
+  ReferenceLine,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -75,6 +78,12 @@ export function StatsTab({ scorecard }: { scorecard: MatchScorecard | undefined 
     wickets: o.wickets,
   }));
 
+  // Transparent heuristic momentum index per over: (runs - 8.0 par) - (6 * wickets)
+  const momentumData = active.overSummaries.map((o) => ({
+    over: `O${o.overNo}`,
+    momentum: Number((o.runs - 8.0 - o.wickets * 6.0).toFixed(1)),
+  }));
+
   const winPct = estimateWinProb(active.innings, active.runs, active.wickets, active.legalBalls, active.target);
 
   // Wagon wheel lines from stored shotZone values
@@ -133,6 +142,30 @@ export function StatsTab({ scorecard }: { scorecard: MatchScorecard | undefined 
           </ResponsiveContainer>
         </div>
       </section>
+
+      {/* Match Momentum Index */}
+      {momentumData.length > 0 && (
+        <section className="surface-card rounded-2xl p-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
+            <h3 className="text-sm font-bold">Match Momentum Index ({active.battingTeamName})</h3>
+            <span className="text-[10px] text-[var(--text-secondary)]">
+              Heuristic estimate ((runs − 8) − 6×wkts) — not an official statistic
+            </span>
+          </div>
+          <div className="h-48 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={momentumData}>
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
+                <XAxis dataKey="over" tick={{ fontSize: 11, fill: '#94a3b8' }} />
+                <YAxis tick={{ fontSize: 11, fill: '#94a3b8' }} />
+                <ReferenceLine y={0} stroke="rgba(148,163,184,0.45)" strokeDasharray="3 3" />
+                <Tooltip contentStyle={{ background: '#0e1623', border: '1px solid rgba(148,163,184,0.2)', borderRadius: 12 }} />
+                <Area type="monotone" dataKey="momentum" stroke="#10b981" fill="rgba(16,185,129,0.22)" strokeWidth={2} />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        </section>
+      )}
 
       {/* Partnerships & Wagon Wheel */}
       <div className="grid sm:grid-cols-2 gap-4">

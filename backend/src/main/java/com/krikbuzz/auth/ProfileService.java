@@ -3,47 +3,105 @@ package com.krikbuzz.auth;
 import com.krikbuzz.auth.ProfileDtos.*;
 import com.krikbuzz.chat.ChatMessageRepository;
 import com.krikbuzz.common.ApiException;
+import com.krikbuzz.match.MatchEntity;
+import com.krikbuzz.match.MatchRepository;
+import com.krikbuzz.prediction.PredictionDtos.PredictionView;
+import com.krikbuzz.prediction.PredictionEntity;
 import com.krikbuzz.prediction.PredictionRepository;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
 /**
  * Manages authenticated user profiles, safe public profiles, real prediction/chat stats,
- * and password changes without ever exposing sensitive fields or allowing role escalation.
+ * deterministic achievements & streaks, match following, and password changes
+ * without ever exposing sensitive fields or allowing role escalation.
  */
 @Service
 public class ProfileService {
     private final UserRepository userRepository;
     private final PredictionRepository predictionRepository;
     private final ChatMessageRepository chatMessageRepository;
+    private final FollowedMatchRepository followedMatchRepository;
+    private final MatchRepository matchRepository;
     private final PasswordEncoder passwordEncoder;
 
     public ProfileService(
             UserRepository userRepository,
             PredictionRepository predictionRepository,
             ChatMessageRepository chatMessageRepository,
+            FollowedMatchRepository followedMatchRepository,
+            MatchRepository matchRepository,
             PasswordEncoder passwordEncoder
     ) {
         this.userRepository = userRepository;
         this.predictionRepository = predictionRepository;
         this.chatMessageRepository = chatMessageRepository;
+        this.followedMatchRepository = followedMatchRepository;
+        this.matchRepository = matchRepository;
         this.passwordEncoder = passwordEncoder;
     }
 
     @Transactional(readOnly = true)
     public PrivateProfileView getMyProfile(UserPrincipal principal) {
         UserEntity user = requireUser(principal.id());
-        return toPrivateView(user, computeStats(user.getId()));
+        return toPrivateView(user, computeStats(user));
     }
 
     @Transactional(readOnly = true)
     public ProfileStatsView getMyStats(UserPrincipal principal) {
         UserEntity user = requireUser(principal.id());
-        return computeStats(user.getId());
+        return computeStats(user);
+    }
+
+    @Transactional(readOnly = true)
+    public List<PredictionView> getMyPredictionHistory(UserPrincipal principal) {
+        requireUser(principal.id());
+        return predictionRepository.findTop50ByUserIdOrderByCreatedAtDesc(principal.id())
+                .stream()
+                .map(PredictionView::from)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<FollowedMatchView> getMyFollowedMatches(UserPrincipal principal) {
+        requireUser(principal.id());
+        List<FollowedMatchEntity> follows = followedMatchRepository.findByUserIdOrderByCreatedAtDesc(principal.id());
+        List<FollowedMatchView> out = new ArrayList<>(follows.size());
+        for (FollowedMatchEntity f : follows) {
+            MatchEntity m = matchRepository.findById(f.getMatchId()).orElse(null);
+            if (m != null) {
+                out.add(new FollowedMatchView(m.getId(), m.getTitle(), m.getSource(), m.getStatus(), f.getCreatedAt()));
+            }
+        }
+        return out;
+    }
+
+    @Transactional
+    public void followMatch(UserPrincipal principal, String matchId) {
+        requireUser(principal.id());
+        matchRepository.findById(matchId)
+                .orElseThrow(() -> ApiException.notFound("MATCH_NOT_FOUND", "Unknown match: " + matchId));
+        if (followedMatchRepository.existsByUserIdAndMatchId(principal.id(), matchId)) {
+            return; // idempotent
+        }
+        try {
+            followedMatchRepository.saveAndFlush(new FollowedMatchEntity(principal.id(), matchId));
+        } catch (DataIntegrityViolationException ignored) {
+            // concurrent follow — safe idempotent success
+        }
+    }
+
+    @Transactional
+    public void unfollowMatch(UserPrincipal principal, String matchId) {
+        requireUser(principal.id());
+        followedMatchRepository.findByUserIdAndMatchId(principal.id(), matchId)
+                .ifPresent(followedMatchRepository::delete);
     }
 
     @Transactional
@@ -101,7 +159,7 @@ public class ProfileService {
         }
 
         userRepository.saveAndFlush(user);
-        return toPrivateView(user, computeStats(user.getId()));
+        return toPrivateView(user, computeStats(user));
     }
 
     @Transactional
@@ -125,7 +183,7 @@ public class ProfileService {
         }
         UserEntity user = userRepository.findByUsernameIgnoreCase(username)
                 .orElseThrow(() -> ApiException.notFound("PROFILE_NOT_FOUND", "No profile found for @" + username));
-        ProfileStatsView stats = computeStats(user.getId());
+        ProfileStatsView stats = computeStats(user);
         return new PublicProfileView(
                 user.getName(),
                 user.getUsername(),
@@ -139,7 +197,8 @@ public class ProfileService {
         );
     }
 
-    private ProfileStatsView computeStats(Long userId) {
+    private ProfileStatsView computeStats(UserEntity user) {
+        Long userId = user.getId();
         var row = predictionRepository.findUserPredictionStats(userId);
         long total = row != null && row.getTotalPredictions() != null ? row.getTotalPredictions() : 0L;
         long scored = row != null && row.getScoredPredictions() != null ? row.getScoredPredictions() : 0L;
@@ -148,6 +207,24 @@ public class ProfileService {
         long points = row != null && row.getTotalPoints() != null ? row.getTotalPoints() : 0L;
         Double accuracy = scored > 0 ? Math.round((exact * 1000.0) / scored) / 10.0 : null;
         long chatSent = chatMessageRepository.countByUserIdAndDeletedFalse(userId);
+        long followed = followedMatchRepository.countByUserId(userId);
+
+        // Compute deterministic consecutive exact-hit streaks strictly from scored DB records
+        int currentStreak = 0;
+        int bestStreak = 0;
+        List<PredictionEntity> scoredChrono = predictionRepository.findByUserIdAndStatusOrderByScoredAtAscIdAsc(userId, "SCORED");
+        if (scoredChrono != null) {
+            for (PredictionEntity p : scoredChrono) {
+                if (Integer.valueOf(10).equals(p.getPoints())) {
+                    currentStreak++;
+                    if (currentStreak > bestStreak) {
+                        bestStreak = currentStreak;
+                    }
+                } else {
+                    currentStreak = 0;
+                }
+            }
+        }
 
         Integer rank = null;
         if (scored > 0) {
@@ -159,7 +236,21 @@ public class ProfileService {
                 }
             }
         }
-        return new ProfileStatsView(total, scored, exact, adjacent, points, accuracy, chatSent, rank);
+
+        // Evidence-backed achievements — evaluated dynamically from real DB records (no duplicate awards)
+        List<AchievementView> achievements = List.of(
+                new AchievementView("first_prediction", "First Call", "Submit your first over prediction", total >= 1),
+                new AchievementView("first_exact", "Bullseye", "Nail an exact 10-point prediction", exact >= 1),
+                new AchievementView("hot_streak_3", "Hat-Trick", "Hit 3 exact predictions in a row", bestStreak >= 3),
+                new AchievementView("sharpshooter_5", "Sharpshooter", "Achieve 5+ exact predictions", exact >= 5),
+                new AchievementView("century_club", "Century Club", "Earn 100+ total prediction points", points >= 100),
+                new AchievementView("chat_voice", "Crowd Voice", "Send 5+ messages in fan chat", chatSent >= 5),
+                new AchievementView("team_supporter", "True Supporter", "Set a favourite team on your profile",
+                        user.getFavouriteTeam() != null && !user.getFavouriteTeam().isBlank())
+        );
+
+        return new ProfileStatsView(total, scored, exact, adjacent, points, accuracy, chatSent, followed,
+                currentStreak, bestStreak, rank, achievements);
     }
 
     private UserEntity requireUser(Long userId) {

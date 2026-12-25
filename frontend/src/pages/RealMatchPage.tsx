@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   Radio,
@@ -18,6 +18,7 @@ import {
   Moon,
   LogIn,
   Users,
+  Star,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -69,8 +70,34 @@ export function RealMatchPage() {
     }
   }, [tab]);
 
+  const queryClient = useQueryClient();
   const { connectionState, presenceCount, realScoreUpdates, theme, toggleTheme, user, openAuthModal, resetMatchData } =
     useMatchStore();
+
+  const followsQuery = useQuery({
+    queryKey: ['my-follows'],
+    queryFn: () => api.getMyFollows(),
+    enabled: Boolean(user),
+  });
+  const isFollowing = Boolean(followsQuery.data?.some((f) => f.matchId === internalMatchId));
+
+  const toggleFollow = async () => {
+    if (!user) {
+      openAuthModal('Sign in to follow matches and track them on your profile.');
+      return;
+    }
+    try {
+      if (isFollowing) {
+        await api.unfollowMatch(internalMatchId);
+      } else {
+        await api.followMatch(internalMatchId);
+      }
+      void queryClient.invalidateQueries({ queryKey: ['my-follows'] });
+      void queryClient.invalidateQueries({ queryKey: ['my-profile'] });
+    } catch {
+      // ignore transient error
+    }
+  };
 
   useEffect(() => {
     resetMatchData();
@@ -211,6 +238,19 @@ export function RealMatchPage() {
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => void toggleFollow()}
+                aria-label={isFollowing ? 'Unfollow match' : 'Follow match'}
+                title={isFollowing ? 'Following match' : 'Follow match'}
+                className={`min-h-[36px] min-w-[36px] rounded-lg inline-flex items-center justify-center border transition ${
+                  isFollowing
+                    ? 'border-amber-400/50 bg-amber-400/15 text-amber-400'
+                    : 'border-[var(--border-subtle)] hover:bg-white/5 text-[var(--text-secondary)]'
+                }`}
+              >
+                <Star className={`h-3.5 w-3.5 ${isFollowing ? 'fill-amber-400' : ''}`} />
+              </button>
               <button
                 type="button"
                 onClick={() => {

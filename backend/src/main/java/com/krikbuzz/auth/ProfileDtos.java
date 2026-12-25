@@ -5,6 +5,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Set;
 
 public final class ProfileDtos {
@@ -16,6 +17,21 @@ public final class ProfileDtos {
 
     public static final Set<String> ALLOWED_FORMATS = Set.of("TEST", "ODI", "T20");
 
+    public record AchievementView(
+            String id,
+            String title,
+            String description,
+            boolean unlocked
+    ) {}
+
+    public record FollowedMatchView(
+            String matchId,
+            String title,
+            String source,
+            String status,
+            Instant followedAt
+    ) {}
+
     public record ProfileStatsView(
             long totalPredictions,
             long scoredPredictions,
@@ -24,7 +40,11 @@ public final class ProfileDtos {
             long totalPoints,
             Double accuracyPercent,
             long chatMessagesSent,
-            Integer leaderboardRank
+            long matchesFollowed,
+            int currentStreak,
+            int bestStreak,
+            Integer leaderboardRank,
+            List<AchievementView> achievements
     ) {}
 
     /**

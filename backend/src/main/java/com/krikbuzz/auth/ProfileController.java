@@ -35,6 +35,18 @@ public class ProfileController {
         return ResponseEntity.ok(profileService.getMyStats(principal));
     }
 
+    @GetMapping("/me/predictions")
+    public ResponseEntity<java.util.List<com.krikbuzz.prediction.PredictionDtos.PredictionView>> myPredictionHistory(
+            @AuthenticationPrincipal UserPrincipal principal
+    ) {
+        return ResponseEntity.ok(profileService.getMyPredictionHistory(principal));
+    }
+
+    @GetMapping("/me/follows")
+    public ResponseEntity<java.util.List<FollowedMatchView>> myFollows(@AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity.ok(profileService.getMyFollowedMatches(principal));
+    }
+
     @PostMapping("/me/password")
     public ResponseEntity<Map<String, Object>> changePassword(
             @AuthenticationPrincipal UserPrincipal principal,

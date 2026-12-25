@@ -17,11 +17,13 @@ import {
   AlertTriangle,
   Globe,
   Calendar,
+  Flame,
+  Star,
 } from 'lucide-react';
 import { api, ApiClientError } from '../lib/api';
 import { useMatchStore } from '../store/matchStore';
 import { AVATAR_PRESETS, ProfileAvatar } from '../components/ProfileAvatar';
-import type { AvatarPreset, PrivateProfileView, ProfileStatsView, PublicProfileView } from '../types/api';
+import type { AvatarPreset, FollowedMatchView, PredictionView, PrivateProfileView, ProfileStatsView, PublicProfileView } from '../types/api';
 
 const TEAM_OPTIONS = [
   'India',
@@ -83,7 +85,48 @@ function StatsGrid({ stats }: { stats: ProfileStatsView }) {
           <MessageSquare className="h-3.5 w-3.5 text-emerald-400" /> Fan Chat
         </div>
         <div className="text-2xl font-black font-[var(--font-display)] tabular-nums">{stats.chatMessagesSent}</div>
-        <div className="text-[10px] text-[var(--text-secondary)]">Messages sent</div>
+        <div className="text-[10px] text-[var(--text-secondary)]">{stats.matchesFollowed} followed matches</div>
+      </div>
+
+      <div className="col-span-2 sm:col-span-4 surface-card rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span className="inline-flex items-center gap-1.5 font-semibold">
+          <Flame className="h-4 w-4 text-amber-400" />
+          Exact-Hit Streak: <strong className="text-amber-300 tabular-nums">{stats.currentStreak}</strong>
+          <span className="text-[var(--text-secondary)] font-normal">(Best: {stats.bestStreak})</span>
+        </span>
+        <span className="text-[11px] text-[var(--text-secondary)]">
+          {stats.achievements.filter((a) => a.unlocked).length}/{stats.achievements.length} badges unlocked
+        </span>
+      </div>
+    </section>
+  );
+}
+
+function AchievementsSection({ stats }: { stats: ProfileStatsView }) {
+  if (!stats.achievements || stats.achievements.length === 0) return null;
+  return (
+    <section className="surface-card rounded-2xl p-5 space-y-3">
+      <h3 className="text-sm font-bold flex items-center gap-2">
+        <Award className="h-4 w-4 text-amber-400" />
+        Achievements (Server-Verified)
+      </h3>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        {stats.achievements.map((a) => (
+          <div
+            key={a.id}
+            className={`rounded-xl border p-3 text-xs space-y-0.5 ${
+              a.unlocked
+                ? 'border-emerald-500/40 bg-emerald-500/10'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)]/30 opacity-60'
+            }`}
+          >
+            <div className="font-bold flex items-center justify-between gap-1">
+              <span>{a.title}</span>
+              {a.unlocked && <Check className="h-3.5 w-3.5 text-emerald-400 shrink-0" />}
+            </div>
+            <div className="text-[10px] text-[var(--text-secondary)] leading-snug">{a.description}</div>
+          </div>
+        ))}
       </div>
     </section>
   );
@@ -157,6 +200,7 @@ function PublicProfileViewPage({ username }: { username: string }) {
             </div>
           </section>
           <StatsGrid stats={p.stats} />
+          <AchievementsSection stats={p.stats} />
         </>
       )}
     </div>
@@ -304,6 +348,16 @@ function PrivateProfileShell({ mode }: { mode: 'overview' | 'edit' | 'settings' 
 function OverviewSection({ profile }: { profile: PrivateProfileView }) {
   const [copied, setCopied] = useState(false);
 
+  const followsQuery = useQuery<FollowedMatchView[]>({
+    queryKey: ['my-follows'],
+    queryFn: () => api.getMyFollows(),
+  });
+
+  const historyQuery = useQuery<PredictionView[]>({
+    queryKey: ['my-prediction-history'],
+    queryFn: () => api.getMyPredictionHistory(),
+  });
+
   const copyLink = async () => {
     if (!profile.username) return;
     const url = `${window.location.origin}/u/${profile.username}`;
@@ -369,6 +423,69 @@ function OverviewSection({ profile }: { profile: PrivateProfileView }) {
       </section>
 
       <StatsGrid stats={profile.stats} />
+
+      <AchievementsSection stats={profile.stats} />
+
+      <div className="grid sm:grid-cols-2 gap-4">
+        <section className="surface-card rounded-2xl p-5 space-y-2.5">
+          <h3 className="text-sm font-bold flex items-center gap-2">
+            <Star className="h-4 w-4 text-amber-400" />
+            Followed Matches ({followsQuery.data?.length ?? 0})
+          </h3>
+          {followsQuery.isLoading ? (
+            <div className="h-14 rounded-xl bg-[var(--bg-elevated)] animate-pulse" />
+          ) : !followsQuery.data || followsQuery.data.length === 0 ? (
+            <p className="text-xs text-[var(--text-secondary)]">
+              Tap the star icon on any match to follow it here.
+            </p>
+          ) : (
+            <ul className="space-y-1.5 text-xs">
+              {followsQuery.data.slice(0, 6).map((f) => (
+                <li key={f.matchId} className="flex items-center justify-between gap-2 py-1 border-b border-[var(--border-subtle)] last:border-0">
+                  <Link
+                    to={f.source === 'REAL' ? `/match/${f.matchId}` : `/match/${f.matchId}/live`}
+                    className="font-semibold hover:text-emerald-400 truncate"
+                  >
+                    {f.title}
+                  </Link>
+                  <span className="text-[10px] font-mono text-[var(--text-secondary)] shrink-0">{f.source}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="surface-card rounded-2xl p-5 space-y-2.5">
+          <h3 className="text-sm font-bold flex items-center gap-2">
+            <Trophy className="h-4 w-4 text-emerald-400" />
+            Recent Prediction History
+          </h3>
+          {historyQuery.isLoading ? (
+            <div className="h-14 rounded-xl bg-[var(--bg-elevated)] animate-pulse" />
+          ) : !historyQuery.data || historyQuery.data.length === 0 ? (
+            <p className="text-xs text-[var(--text-secondary)]">
+              No predictions submitted yet. Visit the DEMO arena to predict overs.
+            </p>
+          ) : (
+            <ul className="space-y-1.5 text-xs">
+              {historyQuery.data.slice(0, 6).map((p) => (
+                <li key={p.id} className="flex items-center justify-between gap-2 py-1 border-b border-[var(--border-subtle)] last:border-0">
+                  <span className="tabular-nums truncate">
+                    {p.matchId} · I{p.innings} O{p.over} · <strong>{p.bucket}</strong>
+                  </span>
+                  <span className={`font-bold shrink-0 tabular-nums ${
+                    p.status === 'SCORED'
+                      ? (p.points === 10 ? 'text-emerald-400' : p.points === 3 ? 'text-amber-400' : 'text-[var(--text-secondary)]')
+                      : 'text-sky-400'
+                  }`}>
+                    {p.status === 'SCORED' ? `+${p.points} (${p.actualRuns})` : p.status}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
 
       <section className="surface-card rounded-2xl p-5 space-y-3">
         <h3 className="text-sm font-bold">Cricket Preferences</h3>

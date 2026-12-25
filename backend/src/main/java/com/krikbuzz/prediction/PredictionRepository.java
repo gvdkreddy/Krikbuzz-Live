@@ -19,6 +19,10 @@ public interface PredictionRepository extends JpaRepository<PredictionEntity, Lo
 
     List<PredictionEntity> findTop30ByMatchIdAndUserIdOrderByCreatedAtDesc(String matchId, Long userId);
 
+    List<PredictionEntity> findTop50ByUserIdOrderByCreatedAtDesc(Long userId);
+
+    List<PredictionEntity> findByUserIdAndStatusOrderByScoredAtAscIdAsc(Long userId, String status);
+
     @Query("""
             SELECT p.userId AS userId,
                    u.name AS userName,
