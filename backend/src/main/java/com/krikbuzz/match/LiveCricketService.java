@@ -105,7 +105,7 @@ public class LiveCricketService implements CricketDataProvider {
 
     @Override
     public int priority() {
-        return 20; // Verified live scores + scorecards; fallback or primary when BigBallsData is unconfigured
+        return 10; // Primary live provider: full wickets, overs, toss, venue, and complete scorecards
     }
 
     @Override

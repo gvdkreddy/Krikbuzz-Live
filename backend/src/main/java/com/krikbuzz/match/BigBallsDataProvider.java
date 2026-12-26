@@ -99,7 +99,7 @@ public class BigBallsDataProvider implements CricketDataProvider {
 
     @Override
     public int priority() {
-        return 10; // Preferred primary when BIGBALLSDATA_API_KEY is configured (10x higher free quota!)
+        return 20; // Automatic high-quota (950/day) failover; CricketData.org leads with full scorecards/wickets/overs
     }
 
     @Override
@@ -178,6 +178,15 @@ public class BigBallsDataProvider implements CricketDataProvider {
 
             JsonNode root = jsonMapper.readTree(res.body());
             List<RealMatch> matches = parseMatchesResponse(root, LocalDate.parse(todayIst));
+            if (matches.isEmpty()) {
+                JsonNode arr = root.isArray() ? root : (root.path("data").isArray() ? root.path("data") : root.path("matches"));
+                if (arr != null && arr.isArray() && !arr.isEmpty()) {
+                    List<String> keys = new ArrayList<>();
+                    arr.get(0).propertyNames().forEach(keys::add);
+                    log.warn("BigBallsData returned {} items but 0 parsed matches; sample keys={}", arr.size(), keys);
+                    return fallback(cur, todayIst, "BigBallsData response schema did not match expected fields.");
+                }
+            }
             int liveCount = (int) matches.stream().filter(m -> "LIVE".equals(m.state())).count();
             int todayCount = (int) matches.stream().filter(RealMatch::isTodayIst).count();
 
@@ -268,27 +277,73 @@ public class BigBallsDataProvider implements CricketDataProvider {
         }
         List<RealMatch> out = new ArrayList<>();
         for (JsonNode n : arr) {
-            String id = n.path("id").asText(n.path("match_id").asText("")).trim();
+            String id = firstNonBlank(textOf(n, "id"), textOf(n, "match_id"));
             if (id.isEmpty()) continue;
 
-            String home = n.path("home_team").path("name").asText(n.path("homeTeam").asText(n.path("team1").asText("")));
-            String away = n.path("away_team").path("name").asText(n.path("awayTeam").asText(n.path("team2").asText("")));
-            String name = n.path("name").asText(n.path("title").asText((home + " vs " + away).trim()));
-            if (name.isBlank()) continue;
+            // Official BigBallsData unified envelope uses `home`/`away` objects with {name, short_name, logo_url}.
+            // Keep fallbacks for alternate cricket payloads (`home_team`/`homeTeam`/`team1`).
+            JsonNode homeNode = n.path("home");
+            JsonNode awayNode = n.path("away");
+            String home = firstNonBlank(
+                    textOf(homeNode, "name"),
+                    textOf(n.path("home_team"), "name"),
+                    textOf(n, "home_team"),
+                    textOf(n, "homeTeam"),
+                    textOf(n, "team1")
+            );
+            String homeShort = firstNonBlank(textOf(homeNode, "short_name"), textOf(homeNode, "shortName"), textOf(n.path("home_team"), "short_name"));
+            String homeLogo = firstNonBlank(textOf(homeNode, "logo_url"), textOf(homeNode, "img"), textOf(n.path("home_team"), "logo_url"));
 
-            String series = n.path("series").asText(n.path("league").path("name").asText(""));
-            String format = n.path("format").asText(n.path("matchType").asText("t20")).toLowerCase(Locale.ROOT);
-            String rawStatus = n.path("status").asText(n.path("state").asText("")).trim();
-            String statusText = n.path("status_text").asText(n.path("result").asText(rawStatus)).trim();
-            String venue = n.path("venue").path("name").asText(n.path("venue").asText(""));
-            String gmt = n.path("start_time").asText(n.path("dateTimeGMT").asText(n.path("date").asText(null)));
-            if ("null".equalsIgnoreCase(gmt) || (gmt != null && gmt.isBlank())) gmt = null;
+            String away = firstNonBlank(
+                    textOf(awayNode, "name"),
+                    textOf(n.path("away_team"), "name"),
+                    textOf(n, "away_team"),
+                    textOf(n, "awayTeam"),
+                    textOf(n, "team2")
+            );
+            String awayShort = firstNonBlank(textOf(awayNode, "short_name"), textOf(awayNode, "shortName"), textOf(n.path("away_team"), "short_name"));
+            String awayLogo = firstNonBlank(textOf(awayNode, "logo_url"), textOf(awayNode, "img"), textOf(n.path("away_team"), "logo_url"));
+
+            String explicitName = firstNonBlank(textOf(n, "name"), textOf(n, "title"));
+            String name = !explicitName.isEmpty()
+                    ? explicitName
+                    : (!home.isEmpty() && !away.isEmpty() ? home + " vs " + away : (!home.isEmpty() ? home : away));
+            // Never emit broken blank "vs" placeholder fixtures!
+            if (name.isBlank() || "vs".equalsIgnoreCase(name.trim())) {
+                continue;
+            }
+
+            String leagueRaw = firstNonBlank(
+                    textOf(n, "series"),
+                    textOf(n.path("league"), "name"),
+                    textOf(n, "league")
+            );
+            String series = formatLeagueSlug(leagueRaw);
+            String formatRaw = firstNonBlank(textOf(n, "format"), textOf(n, "matchType"), inferFormatFromLeague(leagueRaw));
+            String format = formatRaw.isEmpty() ? "t20" : formatRaw.toLowerCase(Locale.ROOT);
+
+            String rawStatus = firstNonBlank(textOf(n, "status"), textOf(n, "state"));
+            String lower = rawStatus.toLowerCase(Locale.ROOT);
+            String state = (lower.contains("live") || lower.contains("in_progress") || lower.contains("in progress")) ? "LIVE"
+                    : (lower.contains("abandon") || lower.contains("cancel") || lower.contains("no result") || lower.contains("postpone")) ? "ABANDONED"
+                    : (lower.contains("complete") || lower.contains("final") || lower.contains("finished") || lower.contains("won")) ? "RESULT"
+                    : "UPCOMING";
+
+            String venue = firstNonBlank(textOf(n.path("venue"), "name"), textOf(n, "venue"));
+            String gmt = firstNonBlank(
+                    textOf(n, "kickoff_utc"),
+                    textOf(n, "start_time"),
+                    textOf(n, "dateTimeGMT"),
+                    textOf(n, "date")
+            );
+            if (gmt.isEmpty() || "null".equalsIgnoreCase(gmt)) gmt = null;
 
             String dateIst = null;
             String startTimeIst = null;
             if (gmt != null) {
                 try {
-                    Instant inst = Instant.parse(gmt.contains("Z") ? gmt : gmt + "Z");
+                    String iso = gmt.endsWith("Z") || gmt.contains("+") ? gmt : gmt + "Z";
+                    Instant inst = Instant.parse(iso);
                     ZonedDateTime ist = inst.atZone(IST);
                     dateIst = ist.toLocalDate().toString();
                     startTimeIst = ist.format(IST_DISPLAY);
@@ -297,15 +352,31 @@ public class BigBallsDataProvider implements CricketDataProvider {
                 }
             }
 
-            String lower = rawStatus.toLowerCase(Locale.ROOT);
-            String state = (lower.contains("live") || lower.contains("in_progress") || lower.contains("in progress")) ? "LIVE"
-                    : (lower.contains("abandon") || lower.contains("cancel") || lower.contains("no result")) ? "ABANDONED"
-                    : (lower.contains("complete") || lower.contains("final") || lower.contains("finished") || lower.contains("won")) ? "RESULT"
-                    : "UPCOMING";
+            String explicitStatusText = firstNonBlank(textOf(n, "status_text"), textOf(n, "result"));
+            String statusText = !explicitStatusText.isEmpty()
+                    ? explicitStatusText
+                    : switch (state) {
+                        case "LIVE" -> "In progress";
+                        case "RESULT" -> "Completed";
+                        case "ABANDONED" -> "Cancelled / Abandoned";
+                        default -> startTimeIst != null ? "Starts " + startTimeIst : "Scheduled";
+                    };
 
             List<RealTeamInfo> teams = new ArrayList<>();
-            if (!home.isBlank()) teams.add(new RealTeamInfo(home, "", null));
-            if (!away.isBlank()) teams.add(new RealTeamInfo(away, "", null));
+            if (!home.isBlank()) teams.add(new RealTeamInfo(home, homeShort, homeLogo.isEmpty() ? null : homeLogo));
+            if (!away.isBlank()) teams.add(new RealTeamInfo(away, awayShort, awayLogo.isEmpty() ? null : awayLogo));
+
+            // Parse honest aggregate score from `score: { home, away }` if present (never fabricate wickets/overs)
+            List<RealScore> scores = new ArrayList<>();
+            JsonNode scoreNode = n.path("score");
+            if (scoreNode.isObject()) {
+                if (scoreNode.hasNonNull("home") && scoreNode.get("home").isNumber() && !home.isBlank()) {
+                    scores.add(new RealScore(scoreNode.get("home").asInt(), 0, 0.0, homeShort.isEmpty() ? home : homeShort, null));
+                }
+                if (scoreNode.hasNonNull("away") && scoreNode.get("away").isNumber() && !away.isBlank()) {
+                    scores.add(new RealScore(scoreNode.get("away").asInt(), 0, 0.0, awayShort.isEmpty() ? away : awayShort, null));
+                }
+            }
 
             boolean isToday = "LIVE".equals(state) || (dateIst != null && dateIst.equals(todayIst.toString()));
             out.add(new RealMatch(
@@ -314,10 +385,52 @@ public class BigBallsDataProvider implements CricketDataProvider {
                     "LIVE".equals(state) || "RESULT".equals(state),
                     "RESULT".equals(state) || "ABANDONED".equals(state),
                     false, // Never claim BBB on free tier
-                    teams, List.of(), null, null, null
+                    teams, scores, null, null, null
             ));
         }
         return out;
+    }
+
+    private static String textOf(JsonNode node, String field) {
+        if (node == null || !node.isObject()) return "";
+        JsonNode v = node.path(field);
+        if (v.isMissingNode() || v.isNull() || v.isObject() || v.isArray()) return "";
+        String s = v.asText("").trim();
+        return "null".equalsIgnoreCase(s) ? "" : s;
+    }
+
+    private static String firstNonBlank(String... values) {
+        for (String v : values) {
+            if (v != null && !v.isBlank()) return v.trim();
+        }
+        return "";
+    }
+
+    private static String formatLeagueSlug(String slug) {
+        if (slug == null || slug.isBlank()) return "";
+        if (!slug.contains("-") && !slug.contains("_")) return slug;
+        String[] parts = slug.replace('_', '-').split("-");
+        StringBuilder sb = new StringBuilder();
+        for (String part : parts) {
+            if (part.isBlank()) continue;
+            if (sb.length() > 0) sb.append(' ');
+            String lower = part.toLowerCase(Locale.ROOT);
+            if (lower.equals("ipl") || lower.equals("t20") || lower.equals("t20i") || lower.equals("odi") || lower.equals("bbl") || lower.equals("psl") || lower.equals("cpl") || lower.equals("wc")) {
+                sb.append(lower.toUpperCase(Locale.ROOT));
+            } else {
+                sb.append(Character.toUpperCase(lower.charAt(0))).append(lower.substring(1));
+            }
+        }
+        return sb.toString();
+    }
+
+    private static String inferFormatFromLeague(String league) {
+        if (league == null) return "";
+        String l = league.toLowerCase(Locale.ROOT);
+        if (l.contains("test")) return "test";
+        if (l.contains("odi")) return "odi";
+        if (l.contains("t20") || l.contains("ipl") || l.contains("bbl") || l.contains("psl") || l.contains("cpl")) return "t20";
+        return "";
     }
 
     private LiveCricketResponse fallback(LiveCricketResponse cur, String todayIst, String err) {

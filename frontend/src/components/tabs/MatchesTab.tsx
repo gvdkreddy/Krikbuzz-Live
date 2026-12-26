@@ -209,7 +209,7 @@ export function MatchesTab({ demoMatch, onOpenDemo }: MatchesTabProps) {
                   </span>
                 </div>
                 <span className="text-[11px] text-[var(--text-secondary)]">
-                  Source: CricketData.org
+                  Source: {data?.provider || 'Verified Feed'}
                 </span>
               </div>
 

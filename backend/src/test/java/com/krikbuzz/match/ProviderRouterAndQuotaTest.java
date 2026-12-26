@@ -137,6 +137,45 @@ class ProviderRouterAndQuotaTest {
     }
 
     @Test
+    void parsesOfficialBigBallsDataUnifiedEnvelopeAndSkipsBlankVsRows() throws Exception {
+        String json = """
+                {
+                  "data": [
+                    {
+                      "id": "crk-201",
+                      "sport": "cricket",
+                      "league": "t20i-cricket",
+                      "home": {"name": "India", "short_name": "IND", "logo_url": "https://cdn.example/ind.png"},
+                      "away": {"name": "Australia", "short_name": "AUS", "logo_url": "https://cdn.example/aus.png"},
+                      "kickoff_utc": "2026-12-26T13:30:00Z",
+                      "status": "scheduled",
+                      "score": {"home": null, "away": null}
+                    },
+                    {
+                      "id": "crk-blank",
+                      "sport": "cricket",
+                      "status": "scheduled"
+                    }
+                  ],
+                  "meta": {"source": "api", "confidence": 0.95, "cached": false}
+                }
+                """;
+        var matches = BigBallsDataProvider.parseMatchesResponse(mapper.readTree(json), LocalDate.of(2026, 12, 26));
+        assertEquals(1, matches.size(), "Blank 'vs' row must be skipped");
+        var m = matches.get(0);
+        assertEquals("India vs Australia", m.name());
+        assertEquals("T20I Cricket", m.tournament());
+        assertEquals("t20", m.matchType());
+        assertEquals("UPCOMING", m.state());
+        assertTrue(m.isTodayIst());
+        assertEquals("26 Dec, 7:00 PM IST", m.startTimeIst());
+        assertEquals(2, m.teams().size());
+        assertEquals("IND", m.teams().get(0).shortName());
+        assertEquals("https://cdn.example/ind.png", m.teams().get(0).img());
+        assertFalse(m.bbbEnabled());
+    }
+
+    @Test
     void parsesBigBallsDataFreeMatchPayloadWithoutClaimingBbb() throws Exception {
         String json = """
                 {
