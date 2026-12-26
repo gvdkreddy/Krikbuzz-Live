@@ -1,0 +1,19 @@
+name: Render Keep Alive
+
+on:
+  schedule:
+    # Every 10 minutes, offset from the hour
+    - cron: "3,13,23,33,43,53 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping-render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+
+    steps:
+      - name: Ping Render health endpoint
+        run: |
+          curl --fail --silent --show-error \
+            --max-time 30 \
+            https://krikbuzz-live-7762.onrender.com/api/health
