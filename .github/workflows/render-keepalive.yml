@@ -2,7 +2,7 @@ name: Render Keep Alive
 
 on:
   schedule:
-    # Every 3 minutes
+    # Every 10 minutes
     - cron: "*/10 * * * *"
   workflow_dispatch:
 
