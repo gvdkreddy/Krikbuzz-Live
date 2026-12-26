@@ -121,6 +121,22 @@ class ProviderRouterAndQuotaTest {
     }
 
     @Test
+    void bigBallsDataIgnoresPerMinuteRateLimitHeaderForDailyUsage() {
+        var perMinOnly = java.net.http.HttpHeaders.of(
+                Map.of("X-RateLimit-Limit", List.of("100"), "X-RateLimit-Remaining", List.of("99")),
+                (k, v) -> true
+        );
+        assertNull(BigBallsDataProvider.parseDailyUsedFromHeaders(perMinOnly),
+                "Generic per-minute X-RateLimit-Remaining must never corrupt daily quota");
+
+        var explicitDaily = java.net.http.HttpHeaders.of(
+                Map.of("x-ratelimit-limit-day", List.of("1000"), "x-ratelimit-remaining-day", List.of("997")),
+                (k, v) -> true
+        );
+        assertEquals(3, BigBallsDataProvider.parseDailyUsedFromHeaders(explicitDaily));
+    }
+
+    @Test
     void parsesBigBallsDataFreeMatchPayloadWithoutClaimingBbb() throws Exception {
         String json = """
                 {

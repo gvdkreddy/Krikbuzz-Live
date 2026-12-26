@@ -9,6 +9,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.*;
@@ -172,12 +173,7 @@ public class BigBallsDataProvider implements CricketDataProvider {
                 return fallback(cur, todayIst, "BigBallsData returned HTTP " + res.statusCode());
             }
 
-            Integer remainingHeader = res.headers().firstValue("x-ratelimit-remaining-day")
-                    .or(() -> res.headers().firstValue("X-RateLimit-Remaining"))
-                    .map(v -> {
-                        try { return Integer.parseInt(v.trim()); } catch (Exception e) { return null; }
-                    }).orElse(null);
-            Integer reportedUsed = remainingHeader != null ? Math.max(0, dailyLimit - remainingHeader) : null;
+            Integer reportedUsed = parseDailyUsedFromHeaders(res.headers());
             quotaManager.recordSuccess(providerName(), latency, reportedUsed, dailyLimit);
 
             JsonNode root = jsonMapper.readTree(res.body());
@@ -239,6 +235,27 @@ public class BigBallsDataProvider implements CricketDataProvider {
                 healthSnapshot().dailyUsed(),
                 dailyLimit
         );
+    }
+
+    static Integer parseDailyUsedFromHeaders(HttpHeaders headers) {
+        Integer limitDay = headers.firstValue("x-ratelimit-limit-day")
+                .map(BigBallsDataProvider::safeInt).orElse(null);
+        Integer remainingDay = headers.firstValue("x-ratelimit-remaining-day")
+                .map(BigBallsDataProvider::safeInt).orElse(null);
+        if (limitDay != null && remainingDay != null && limitDay > 0) {
+            return Math.max(0, limitDay - remainingDay);
+        }
+        // Never fall back to generic X-RateLimit-Remaining — that is usually per-minute (e.g. 99/100)
+        // and subtracting it from dailyLimit (950) falsely records ~851 daily hits on request #1.
+        return null;
+    }
+
+    private static Integer safeInt(String value) {
+        try {
+            return Integer.parseInt(value.trim());
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     // Package-private for deterministic unit testing!
