@@ -2,8 +2,8 @@ name: Render Keep Alive
 
 on:
   schedule:
-    # Every 10 minutes, offset from the hour
-    - cron: "3,13,23,33,43,53 * * * *"
+    # Every 3 minutes
+    - cron: "*/3 * * * *"
   workflow_dispatch:
 
 jobs:
