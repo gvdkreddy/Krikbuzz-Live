@@ -155,13 +155,22 @@ class ProviderRouterAndQuotaTest {
                       "id": "crk-blank",
                       "sport": "cricket",
                       "status": "scheduled"
+                    },
+                    {
+                      "id": "crk-2027",
+                      "sport": "cricket",
+                      "league": "odi-cricket",
+                      "home": {"name": "B3 (sl)"},
+                      "away": {"name": "A1 (ind)"},
+                      "kickoff_utc": "2027-11-14T08:00:00Z",
+                      "status": "scheduled"
                     }
                   ],
                   "meta": {"source": "api", "confidence": 0.95, "cached": false}
                 }
                 """;
         var matches = BigBallsDataProvider.parseMatchesResponse(mapper.readTree(json), LocalDate.of(2026, 12, 26));
-        assertEquals(1, matches.size(), "Blank 'vs' row must be skipped");
+        assertEquals(2, matches.size(), "Blank 'vs' row must be skipped");
         var m = matches.get(0);
         assertEquals("India vs Australia", m.name());
         assertEquals("T20I Cricket", m.tournament());
@@ -173,6 +182,8 @@ class ProviderRouterAndQuotaTest {
         assertEquals("IND", m.teams().get(0).shortName());
         assertEquals("https://cdn.example/ind.png", m.teams().get(0).img());
         assertFalse(m.bbbEnabled());
+        // Future-year fixture must include the year so 2027 never looks like last November
+        assertEquals("14 Nov 2027, 1:30 PM IST", matches.get(1).startTimeIst());
     }
 
     @Test

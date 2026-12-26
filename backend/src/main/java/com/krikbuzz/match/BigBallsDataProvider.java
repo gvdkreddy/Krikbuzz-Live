@@ -33,6 +33,7 @@ public class BigBallsDataProvider implements CricketDataProvider {
     private static final String BASE_URL = "https://api.bigballsdata.com/v1";
     private static final ZoneId IST = ZoneId.of("Asia/Kolkata");
     private static final DateTimeFormatter IST_DISPLAY = DateTimeFormatter.ofPattern("dd MMM, h:mm a 'IST'", Locale.ENGLISH);
+    private static final DateTimeFormatter IST_DISPLAY_WITH_YEAR = DateTimeFormatter.ofPattern("dd MMM yyyy, h:mm a 'IST'", Locale.ENGLISH);
 
     private static final Set<ProviderCapability> FREE_CAPABILITIES = EnumSet.of(
             ProviderCapability.FIXTURES,
@@ -153,8 +154,13 @@ public class BigBallsDataProvider implements CricketDataProvider {
 
         long t0 = System.currentTimeMillis();
         try {
+            LocalDate today = LocalDate.parse(todayIst);
+            String queryUrl = BASE_URL + "/cricket/matches"
+                    + "?date_from=" + today.minusDays(2)
+                    + "&date_to=" + today.plusDays(3)
+                    + "&limit=100";
             HttpRequest req = HttpRequest.newBuilder()
-                    .uri(URI.create(BASE_URL + "/cricket/matches"))
+                    .uri(URI.create(queryUrl))
                     .header("x-api-key", apiKey)
                     .header("Accept", "application/json")
                     .timeout(Duration.ofSeconds(8))
@@ -346,7 +352,8 @@ public class BigBallsDataProvider implements CricketDataProvider {
                     Instant inst = Instant.parse(iso);
                     ZonedDateTime ist = inst.atZone(IST);
                     dateIst = ist.toLocalDate().toString();
-                    startTimeIst = ist.format(IST_DISPLAY);
+                    DateTimeFormatter fmt = ist.getYear() != todayIst.getYear() ? IST_DISPLAY_WITH_YEAR : IST_DISPLAY;
+                    startTimeIst = ist.format(fmt);
                 } catch (Exception ignored) {
                     if (gmt.length() >= 10) dateIst = gmt.substring(0, 10);
                 }
@@ -388,7 +395,27 @@ public class BigBallsDataProvider implements CricketDataProvider {
                     teams, scores, null, null, null
             ));
         }
+        // Sort LIVE first, then today IST, then upcoming ascending, then completed descending
+        out.sort((a, b) -> {
+            int rankA = matchSortRank(a);
+            int rankB = matchSortRank(b);
+            if (rankA != rankB) return Integer.compare(rankA, rankB);
+            String ta = a.dateTimeGMT() != null ? a.dateTimeGMT() : "";
+            String tb = b.dateTimeGMT() != null ? b.dateTimeGMT() : "";
+            if ("RESULT".equals(a.state()) || "ABANDONED".equals(a.state())) {
+                return tb.compareTo(ta); // most recent results first
+            }
+            return ta.compareTo(tb); // soonest upcoming first
+        });
         return out;
+    }
+
+    private static int matchSortRank(RealMatch m) {
+        if ("LIVE".equals(m.state())) return 0;
+        if (m.isTodayIst() && "UPCOMING".equals(m.state())) return 1;
+        if ("UPCOMING".equals(m.state())) return 2;
+        if (m.isTodayIst()) return 3;
+        return 4;
     }
 
     private static String textOf(JsonNode node, String field) {

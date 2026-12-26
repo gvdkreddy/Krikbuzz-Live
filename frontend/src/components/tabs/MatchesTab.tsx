@@ -19,6 +19,7 @@ function TeamLogo({ name, img }: { name: string; img?: string | null }) {
     .replace(/\b(Women|Men|Under-19|U19)\b/gi, '')
     .trim()
     .split(/\s+/)
+    .map((w) => w.replace(/[^a-zA-Z0-9]/g, ''))
     .filter(Boolean)
     .slice(0, 2)
     .map((w) => w[0]?.toUpperCase() ?? '')
