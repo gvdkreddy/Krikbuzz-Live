@@ -285,6 +285,23 @@ public class RealMatchPersistenceService {
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(0));
     }
 
+    public Map<String, Map<String, Object>> getLatestSnapshotsForAllMatches() {
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                SELECT DISTINCT ON (match_id)
+                    match_id, seq, state, status_text, scores_json, current_rr, target, required_rr, fetched_at
+                FROM real_match_snapshots
+                ORDER BY match_id, seq DESC
+                """);
+        Map<String, Map<String, Object>> map = new HashMap<>(rows.size() * 2);
+        for (Map<String, Object> row : rows) {
+            Object id = row.get("match_id");
+            if (id != null) {
+                map.put(String.valueOf(id), row);
+            }
+        }
+        return map;
+    }
+
     private String upsertTeam(List<RealTeamInfo> teams, int idx, String fallbackName, String color) {
         String name = (teams != null && teams.size() > idx && !teams.get(idx).name().isBlank())
                 ? teams.get(idx).name()

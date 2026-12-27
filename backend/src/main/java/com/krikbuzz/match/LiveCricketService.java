@@ -43,6 +43,7 @@ public class LiveCricketService implements CricketDataProvider {
     private static final String SCORECARD_URL = "https://api.cricapi.com/v1/match_scorecard";
     private static final int PAGE_SIZE = 25;
     private static final int MAX_PAGES = 5;
+    static final long LIVE_DETAIL_CACHE_SECONDS = 900L;
 
     private static final Set<ProviderCapability> FREE_CAPABILITIES = EnumSet.of(
             ProviderCapability.FIXTURES,
@@ -352,7 +353,7 @@ public class LiveCricketService implements CricketDataProvider {
         }
         CachedDetail existing = detailCache.get(matchId);
         Instant now = Instant.now();
-        long liveDetailTtl = Math.max(cacheTtlSeconds, 300L);
+        long liveDetailTtl = Math.max(cacheTtlSeconds, LIVE_DETAIL_CACHE_SECONDS);
         if (existing != null) {
             RealMatchDetail d = existing.detail();
             boolean isFinal = "RESULT".equals(d.state()) || "ABANDONED".equals(d.state());

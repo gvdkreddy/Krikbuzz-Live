@@ -122,6 +122,7 @@ sequenceDiagram
 - **Pre-serialized broadcast:** Each event is serialized to JSON **once** per tick and fanned out through bounded per-session `ConcurrentWebSocketSessionDecorator` queues (5 s send timeout, 256 KB buffer limit) so one slow mobile client cannot stall the room.
 - **Client replay batching (`useMatchSocket.ts`):** Historical replay frames (age > 5 s) are buffered in an `80 ms` window and committed to Zustand via a single `ingestBalls(batch)` call. Together with decoupling `scorecard`/`summaries` TanStack Query keys from raw `lastSeq` (throttling scorecard refresh to `1.8 s`), this eliminated a `499`-request-in-`2 s` startup storm on `/api/matches/demo/summaries` (now `1` request).
 - **Gap recovery:** If a client ever observes `ball.seq > lastSeq + 1`, it triggers a deduplicated REST backfill (`GET /api/matches/:id/balls?since=<lastSeq>`).
+- **Real-match snapshot merging (`realSnapshotMerge.ts`):** Normalizes snake_case REST snapshots and camelCase WebSocket `score_update` frames by `seq`, selects whichever source (detail vs. newest snapshot) has the strictly newer `fetchedAt` timestamp for scores, status, `CRR`/`TGT`/`RRR`, and `Updated`, and marks live matches `STALE` after 15 minutes while preserving last-known-good scores.
 
 ---
 
@@ -160,7 +161,7 @@ stateDiagram-v2
 - **No per-minute header poisoning:** `BigBallsDataProvider.parseDailyUsedFromHeaders(...)` ignores generic `X-RateLimit-Remaining` headers (which represent the 100/min window) and only syncs daily usage when both `x-ratelimit-limit-day` and `x-ratelimit-remaining-day` are present.
 - **Never decrement usage:** `recordSuccess(...)` applies `Math.max` locally and `GREATEST(...)` in SQL so stale provider reports cannot reset consumed quota.
 - **Schema-drift protection:** If a provider returns a non-empty JSON array that yields `0` parsed matches, it logs top-level property names (never secrets or bodies) and fails over instead of emitting blank `"vs"` cards.
-- **7-day finalized scorecard cache:** `real_match_scorecard_cache` avoids re-spending ~10 hits on finished CricketData.org scorecards.
+- **Live & finalized scorecard cache:** `real_match_scorecard_cache` caches live CricketData.org scorecards for `15 min` (`LIVE_DETAIL_CACHE_SECONDS = 900L`, paired with `10 min` client refetch) and finalized scorecards for `7 days`, avoiding repeated ~10-hit calls across instances.
 
 ---
 
@@ -191,6 +192,7 @@ erDiagram
 | Duplicate prediction prevention | `UNIQUE (match_id, game_no, user_id, innings, over_no)` + advisory lock |
 | Prediction lock fairness | Locks on the first legal ball of the target over; settled idempotently on over completion (`10` exact / `3` adjacent / `0` miss) |
 | Real-match snapshot idempotency | Content-hash comparison avoids writing redundant `real_match_snapshots` rows |
+| Real-match summary hydration | `GET /api/matches` batches `SELECT DISTINCT ON (match_id)` from `real_match_snapshots` (zero N+1, never scans `balls` for `source = 'REAL'`) |
 | Async commentary persistence | `@Transactional` on `BallRepository.updateCommentary(...)` avoids `TransactionRequiredException` inside `@Async` |
 | Pure scoring verification | `ScoringEngine` handles wides, no-balls, byes, leg-byes, penalties, free hits, strike rotation, run-outs, and innings rollover with zero DB/Spring coupling |
 

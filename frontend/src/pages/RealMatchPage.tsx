@@ -35,7 +35,7 @@ import { useMatchStore } from '../store/matchStore';
 import { ChatTab } from '../components/tabs/ChatTab';
 import { AskTab } from '../components/tabs/AskTab';
 import { ProfileMenu } from '../components/ProfileMenu';
-import type { RealScore } from '../types/api';
+import { resolveRealMatchLiveView } from '../lib/realSnapshotMerge';
 
 type RealTabId = 'updates' | 'scorecard' | 'chat' | 'ask' | 'stats' | 'predict';
 
@@ -141,7 +141,7 @@ export function RealMatchPage() {
   const detailQuery = useQuery({
     queryKey: ['real-match-detail', externalId],
     queryFn: () => api.getLiveCricketDetail(externalId),
-    refetchInterval: (q) => (q.state.data?.state === 'LIVE' ? 120_000 : false),
+    refetchInterval: (q) => (q.state.data?.state === 'LIVE' ? 600_000 : false),
     staleTime: 60_000,
   });
 
@@ -153,46 +153,16 @@ export function RealMatchPage() {
 
   const d = detailQuery.data;
   const restSnapshots = snapshotsQuery.data?.snapshots ?? [];
-  // Merge REST persisted snapshots with live WebSocket score_update frames (deduped by seq)
-  const snapshotMap = new Map<number, { seq: number; state: string; status: string; scores: RealScore[]; fetchedAt: string; fromWs: boolean }>();
-  for (const s of restSnapshots) {
-    let parsed: RealScore[] = [];
-    try {
-      parsed = JSON.parse(s.scores_json) as RealScore[];
-    } catch {
-      parsed = [];
-    }
-    snapshotMap.set(s.seq, {
-      seq: s.seq,
-      state: s.state,
-      status: s.status_text || 'Status unavailable',
-      scores: parsed,
-      fetchedAt: s.fetched_at,
-      fromWs: false,
-    });
-  }
-  for (const u of realScoreUpdates) {
-    if (u.matchId === internalMatchId) {
-      snapshotMap.set(u.seq, {
-        seq: u.seq,
-        state: u.state,
-        status: u.status || 'Status unavailable',
-        scores: Array.isArray(u.scores) ? u.scores : [],
-        fetchedAt: u.fetchedAt,
-        fromWs: true,
-      });
-    }
-  }
-  const mergedSnapshots = Array.from(snapshotMap.values()).sort((a, b) => b.seq - a.seq);
-  const latestLiveSnap = mergedSnapshots.length > 0 ? mergedSnapshots[0] : null;
-  const effectiveScores = (latestLiveSnap && latestLiveSnap.fromWs && latestLiveSnap.scores.length > 0)
-    ? latestLiveSnap.scores
-    : (d?.scores ?? []);
-  const effectiveStatus = (latestLiveSnap && latestLiveSnap.fromWs && latestLiveSnap.status)
-    ? latestLiveSnap.status
-    : (d?.status || 'Status unavailable');
-  const isLive = (latestLiveSnap?.fromWs ? latestLiveSnap.state : d?.state) === 'LIVE';
-  const freshness = d?.freshness ?? (isLive ? 'LIVE' : 'COMPLETED');
+  const {
+    mergedSnapshots,
+    effectiveScores,
+    effectiveStatus,
+    effectiveCrr,
+    effectiveTarget,
+    effectiveRrr,
+    effectiveUpdatedAt,
+    effectiveFreshness: freshness,
+  } = resolveRealMatchLiveView(internalMatchId, d, restSnapshots, realScoreUpdates);
 
   const isDark = theme === 'dark';
   const chartColors = {
@@ -252,7 +222,7 @@ export function RealMatchPage() {
       economy: Number(bw.economy.toFixed(2)),
     }));
 
-  const inningsCompareData = (d?.scores ?? []).map((s) => ({
+  const inningsCompareData = effectiveScores.map((s) => ({
     inning: s.inning.replace(/\s*Inning\s*\d+/i, ''),
     runs: s.runs,
     wickets: s.wickets,
@@ -404,14 +374,14 @@ export function RealMatchPage() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-3 text-xs font-mono tabular-nums">
-                    {d.currentRunRate !== null && (
-                      <div><span className="text-[var(--text-secondary)] mr-1">CRR</span><strong>{d.currentRunRate.toFixed(2)}</strong></div>
+                    {effectiveCrr !== null && (
+                      <div><span className="text-[var(--text-secondary)] mr-1">CRR</span><strong>{effectiveCrr.toFixed(2)}</strong></div>
                     )}
-                    {d.target !== null && (
-                      <div><span className="text-[var(--text-secondary)] mr-1">TGT</span><strong className="text-[var(--accent-amber)]">{d.target}</strong></div>
+                    {effectiveTarget !== null && (
+                      <div><span className="text-[var(--text-secondary)] mr-1">TGT</span><strong className="text-[var(--accent-amber)]">{effectiveTarget}</strong></div>
                     )}
-                    {d.requiredRunRate !== null && (
-                      <div><span className="text-[var(--text-secondary)] mr-1">RRR</span><strong className="text-[var(--accent-turf)]">{d.requiredRunRate.toFixed(2)}</strong></div>
+                    {effectiveRrr !== null && (
+                      <div><span className="text-[var(--text-secondary)] mr-1">RRR</span><strong className="text-[var(--accent-turf)]">{effectiveRrr.toFixed(2)}</strong></div>
                     )}
                   </div>
                 </div>
@@ -428,7 +398,7 @@ export function RealMatchPage() {
                   </div>
                   <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--text-secondary)]">
                     <span>Toss: {d.tossWinner ? `${d.tossWinner} (${d.tossChoice || '—'})` : 'Unavailable'}</span>
-                    {d.fetchedAt && <span className="font-mono">Updated {new Date(d.fetchedAt).toLocaleTimeString()}</span>}
+                    {effectiveUpdatedAt && <span className="font-mono">Updated {new Date(effectiveUpdatedAt).toLocaleTimeString()}</span>}
                   </div>
                 </div>
               </div>

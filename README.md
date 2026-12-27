@@ -26,7 +26,7 @@ A mobile-first, real-time cricket match centre styled with a **Sports Broadcasti
 | Visual Identity | **Krikbuzz Broadcast** | Dark broadcast (`#101820` / `#1B2832` / `#F1EFE8` / `#D94C3D` / `#B5C99A` / `#D8A95A`) + light Warm Ivory editorial theme; `Barlow Condensed` + `Inter` + `JetBrains Mono` |
 | User Profile & Community | **Complete & Tested** | `/profile`, `/profile/edit`, `/profile/settings`, `/u/:username`, 7 server-verified achievements, streaks, followed matches, prediction history |
 | Uptime Monitoring | **Fixed (`GET` + `HEAD`)** | `/api/health` permits both `GET` and `HEAD` for UptimeRobot (`200 OK`); `.github/workflows/render-keepalive.yml` runs `*/10 * * * *` |
-| Backend / Frontend Tests | **Green** | `40/40` backend unit & `@WebMvcTest` tests · `5/5` Vitest · `0` overflow across 11 viewports (`320px`–`1920px`) |
+| Backend / Frontend Tests | **Green** | `44/44` backend unit & `@WebMvcTest` tests · `9/9` Vitest · `0` overflow across 11 viewports (`320px`–`1920px`) |
 
 ---
 
@@ -34,7 +34,7 @@ A mobile-first, real-time cricket match centre styled with a **Sports Broadcasti
 
 ### Real Match Centre (`/match/real-<externalId>/:tab`)
 - Broadcast scoreboard header with `VERIFIED FEED` badge, freshness state, WS status, **Follow Match** star toggle, team logos (with monogram `onError` fallback), IST kickoff time, venue, `CRR` / `TGT` / `RRR`, toss, and winner badge.
-- **Tabs:** `Updates` (merged REST + live WS `score_update` frames), `Scorecard` (full batting/bowling tables, derived extras, `Wd`/`Nb`), `Chat` (moderated fan room with monogram avatars & unread jump pill), `Ask` (grounded Q&A with voice input/TTS), `Stats` (5 theme-aware Recharts charts), and `Predict` (honestly gated when `bbbEnabled: false`).
+- **Tabs:** `Updates` (timestamp-merged REST + live WS `score_update` frames keeping `CRR`/`TGT`/`RRR`/`Updated` fresh and flagging `STALE` after 15 min), `Scorecard` (full batting/bowling tables, derived extras, `Wd`/`Nb`; 10-min live refetch), `Chat` (moderated fan room with monogram avatars & unread jump pill), `Ask` (grounded Q&A with voice input/TTS), `Stats` (5 theme-aware Recharts charts), and `Predict` (honestly gated when `bbbEnabled: false`).
 
 ### Demo Arena (`/match/demo/:tab`)
 - Isolated simulated T20 match (`SIMULATED` banner; hidden from the homepage masthead) featuring reconciled scorecards (`* not out` legend), EN/HI/TE commentary, innings summaries, **Worm chart with legend**, **Manhattan chart with `#D94C3D` wicket-over bars**, **par-adjusted Momentum Index**, **win-probability estimate**, **`SIMULATED` Wagon Wheel**, over predictions (`0-5`, `6-10`, `11+`), and ranked leaderboard (`POS · FAN · EXACT · PTS`).
@@ -165,8 +165,8 @@ node load-test/load-test.mjs http://localhost:8080 50 15 # 50-client WS load tes
 
 | Check | Measured Result |
 |---|---|
-| Backend `./mvnw test -B -Dtest="!ApiContractIT"` | **`40/40` PASS** (`HealthSecurityTest`, `ProfileServiceTest`, `ProviderRouterAndQuotaTest`, `LiveCricketServiceTest`, `ScoringEngineTest`, `AiGuardsTest`, `PredictionRulesTest`, `WebSocketHubConcurrencyTest`, `LocalModerationFilterTest`, `SlidingWindowRateLimiterTest`, `SeededMatchScriptTest`) |
-| Frontend `npm run test && npm run build` | **`5/5` Vitest PASS** · strict `tsc -b` + Vite build PASS (`sw.js`: `krikbuzz-live-v12`) |
+| Backend `./mvnw test -B -Dtest="!ApiContractIT"` | **`44/44` PASS** (`HealthSecurityTest`, `ProfileServiceTest`, `ProviderRouterAndQuotaTest`, `LiveCricketServiceTest`, `MatchServiceRealSummaryTest`, `ScoringEngineTest`, `AiGuardsTest`, `PredictionRulesTest`, `WebSocketHubConcurrencyTest`, `LocalModerationFilterTest`, `SlidingWindowRateLimiterTest`, `SeededMatchScriptTest`) |
+| Frontend `npm run test && npm run build` | **`9/9` Vitest PASS** (`matchStore`, `realSnapshotMerge`) · strict `tsc -b` + Vite build PASS (`sw.js`: `krikbuzz-live-v12`) |
 | 50-client WS Load Test (`15s`, 10 reconnects) | **`60` connections · `300` balls · `0` gaps / `0` dups / `0` order errors** · `p50 5 ms · p95 10 ms · max 11 ms` |
 | 2-Pass Headless Chrome QA (`320px`–`1920px`) | **31 screenshots** · **`0` overflow across 11 viewports** · `0` `pageErrors` · `0` `TransactionRequiredException` · `homeSummariesCount: 1` (down from `499`) |
 | 512 MB `prod` RSS Check | **Healthy** · **`316.5 MB RSS`** after warming real & demo endpoints |
@@ -176,7 +176,8 @@ node load-test/load-test.mjs http://localhost:8080 50 15 # 50-client WS load tes
 ## Known Limitations
 
 - **Free-tier live ball-by-ball (`bbbEnabled: false`):** Neither CricketData.org nor BigBallsData provides live delivery-by-delivery streams on their free plans. Real matches display verified scorecards and `score_update` snapshots only.
-- **CricketData.org free-tier quirks:** `extras`/`totals` return empty `{}` (derived cleanly as `totalRuns - sum(batting.runs)` with bowler `wd`/`nb`), fall of wickets is omitted, and uncached `match_scorecard` calls cost ~10 hits (mitigated with 7-day DB caching).
+- **CricketData.org free-tier quirks:** `extras`/`totals` return empty `{}` (derived cleanly as `totalRuns - sum(batting.runs)` with bowler `wd`/`nb`), fall of wickets is omitted, and uncached `match_scorecard` calls cost ~10 hits (mitigated with 15-min live + 7-day finalized DB caching and 10-min client refetch).
+- **Demo replay volume:** Long-running `demo` match history (`38k+` balls in Neon) makes `WS /ws?matchId=demo&since=0` slow on full replay; incremental reconnects with `since=<lastSeq>` deliver live frames immediately.
 - **No standalone `/teams` or `/players` routes:** Team and player statistics currently live inside match centres and scorecards.
 - **Keep-alive cron behavior:** GitHub Actions `render-keepalive.yml` is scheduled at `*/10 * * * *`; scheduled GitHub runs are best-effort, so **UptimeRobot** (`HEAD /api/health`) is the recommended primary monitor.
 - **Not run locally:** Docker image build, Testcontainers `ApiContractIT` (no local Docker daemon), and Lighthouse audit.
